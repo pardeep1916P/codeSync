@@ -23,6 +23,9 @@ if (!(window as any).__codeSyncInjected) {
     },
   });
 
+  if (startupHost.includes('codechef.com')) {
+    interceptorLog('[CodeChef] Page detected — monitoring /api/ide/submit (XHR & fetch) and language maps');
+  }
   if (startupHost.includes('hackerrank.com')) {
     interceptorLog('[HackerRank] Page detected — monitoring /rest/contests/.../challenges/.../submissions');
   }
@@ -81,6 +84,184 @@ if (!(window as any).__codeSyncInjected) {
   if (!(window as any).__codeSyncGfgSubmissions) {
     (window as any).__codeSyncGfgSubmissions = {};
   }
+  if (!(window as any).__codeSyncCcSubmissions) {
+    (window as any).__codeSyncCcSubmissions = {};
+  }
+  if (!(window as any).__codeSyncCcLanguages) {
+    (window as any).__codeSyncCcLanguages = {};
+  }
+
+  const parseCodeChefBody = (body: unknown): { code: string; lang: string; problemCode: string; contestCode: string } => {
+    const empty = { code: '', lang: '', problemCode: '', contestCode: '' };
+    if (!body) return empty;
+    const pick = (obj: Record<string, any>) => ({
+      code: String(obj.sourceCode ?? obj.source_code ?? obj.code ?? obj.program ?? ''),
+      lang: String(obj.language ?? obj.lang ?? obj.language_id ?? ''),
+      problemCode: String(obj.problemCode ?? obj.problem_code ?? ''),
+      contestCode: String(obj.contestCode ?? obj.contest_code ?? ''),
+    });
+    if (typeof body === 'string') {
+      const trimmed = body.trim();
+      if (!trimmed) return empty;
+      if (trimmed.startsWith('{')) {
+        try {
+          const parsed = JSON.parse(trimmed);
+          if (parsed && typeof parsed === 'object') return pick(parsed);
+        } catch {
+          return empty;
+        }
+      }
+      try {
+        const params = new URLSearchParams(trimmed);
+        return {
+          code: params.get('sourceCode') || params.get('source_code') || params.get('code') || params.get('program') || '',
+          lang: params.get('language') || params.get('lang') || params.get('language_id') || '',
+          problemCode: params.get('problemCode') || params.get('problem_code') || '',
+          contestCode: params.get('contestCode') || params.get('contest_code') || '',
+        };
+      } catch {
+        return empty;
+      }
+    }
+    if (typeof URLSearchParams !== 'undefined' && body instanceof URLSearchParams) {
+      return {
+        code: body.get('sourceCode') || body.get('source_code') || body.get('code') || body.get('program') || '',
+        lang: body.get('language') || body.get('lang') || body.get('language_id') || '',
+        problemCode: body.get('problemCode') || body.get('problem_code') || '',
+        contestCode: body.get('contestCode') || body.get('contest_code') || '',
+      };
+    }
+    if (typeof FormData !== 'undefined' && body instanceof FormData) {
+      return {
+        code: String(body.get('sourceCode') ?? body.get('source_code') ?? body.get('code') ?? body.get('program') ?? ''),
+        lang: String(body.get('language') ?? body.get('lang') ?? body.get('language_id') ?? ''),
+        problemCode: String(body.get('problemCode') ?? body.get('problem_code') ?? ''),
+        contestCode: String(body.get('contestCode') ?? body.get('contest_code') ?? ''),
+      };
+    }
+    if (typeof body === 'object') return pick(body as Record<string, any>);
+    return empty;
+  };
+
+  const registerCodeChefLanguages = (json: any) => {
+    const list = Array.isArray(json?.languages) ? json.languages : (Array.isArray(json) ? json : []);
+    for (const item of list) {
+      const id = item?.id ?? item?.language_id;
+      const name = item?.short_name || item?.name || item?.full_name || '';
+      if (id !== undefined && name) {
+        (window as any).__codeSyncCcLanguages[String(id)] = String(name);
+      }
+    }
+  };
+
+  const resolveCodeChefLang = (raw: string): string => {
+    const key = String(raw || '').trim();
+    if (!key) return '';
+    return (window as any).__codeSyncCcLanguages[key] || key;
+  };
+
+  const handleCodeChefSubmitResult = (url: string, json: any, reqBody: unknown, method: string, source: 'fetch' | 'xhr') => {
+    if (!json || typeof json !== 'object') return;
+    if (url.includes('/languages/')) {
+      registerCodeChefLanguages(json);
+      interceptorLog(`[CodeChef:${source}] Cached languages map:`, Object.keys((window as any).__codeSyncCcLanguages).length);
+      return;
+    }
+
+    if (method === 'POST' && url.includes('/api/ide/submit')) {
+      const reqData = parseCodeChefBody(reqBody);
+      const subId = String(json.upid || json.submission_id || json.id || '');
+      const resolvedLang = resolveCodeChefLang(reqData.lang || json.language || '');
+      const pageCourseMatch = window.location.pathname.match(/\/practice\/course\/[^/?#]+\/([^/?#]+)\/problems\/([^/?#]+)/i);
+      const pageSimpleMatch = window.location.pathname.match(/\/(?:problems|submit)\/([A-Z0-9_]+)/i);
+      const problemCode = reqData.problemCode || (pageCourseMatch ? pageCourseMatch[2] : (pageSimpleMatch ? pageSimpleMatch[1] : ''));
+      const contestCode = reqData.contestCode || (pageCourseMatch ? pageCourseMatch[1] : 'PRACTICE');
+
+      if (subId) {
+        (window as any).__codeSyncRecentCcSubId = subId;
+        (window as any).__codeSyncCcSubmissions[subId] = {
+          problemCode,
+          contestCode,
+          code: reqData.code,
+          lang: resolvedLang,
+          timestamp: Math.floor(Date.now() / 1000),
+        };
+        interceptorLog(`[CodeChef:${source}] Submission initiated:`, {
+          subId,
+          problemCode,
+          contestCode,
+          lang: resolvedLang,
+          codeLength: reqData.code.length,
+        });
+      }
+      return;
+    }
+
+    if (url.includes('/api/ide/submit') || url.includes('/api/ide/status/')) {
+      const solMatch = url.match(/solution_id=(\d+)/i) || url.match(/\/status\/(\d+)/i);
+      const subId = String((solMatch ? solMatch[1] : '') || json.submission_id || json.id || (window as any).__codeSyncRecentCcSubId || '');
+      const rc = String(json.result_code ?? '').toLowerCase();
+      const resStr = String(json.result ?? '').toLowerCase();
+      const errStatus = String(json.error_status ?? '').toLowerCase();
+      const isAccepted =
+        rc === 'accepted' ||
+        rc === 'ac' ||
+        rc === '15' ||
+        resStr === 'accepted' ||
+        resStr === 'ac' ||
+        resStr === '15' ||
+        errStatus === 'correct' ||
+        json.score === 100;
+
+      interceptorLog(`[CodeChef:${source}] Status poll:`, {
+        subId,
+        status: json.status,
+        result_code: json.result_code,
+        result: json.result,
+        score: json.score,
+        error_status: json.error_status,
+        isAccepted,
+        keys: Object.keys(json),
+      });
+
+      if (isAccepted && subId) {
+        const saved = (window as any).__codeSyncCcSubmissions[subId] || {};
+        const pageCourseMatch = window.location.pathname.match(/\/practice\/course\/[^/?#]+\/([^/?#]+)\/problems\/([^/?#]+)/i);
+        const pageSimpleMatch = window.location.pathname.match(/\/(?:problems|submit)\/([A-Z0-9_]+)/i);
+        const problemCode =
+          json.problem_code ||
+          json.problemCode ||
+          saved.problemCode ||
+          (pageCourseMatch ? pageCourseMatch[2] : (pageSimpleMatch ? pageSimpleMatch[1] : ''));
+        const contestCode =
+          json.contest_code ||
+          json.contestCode ||
+          saved.contestCode ||
+          (pageCourseMatch ? pageCourseMatch[1] : 'PRACTICE');
+        const lang = resolveCodeChefLang(saved.lang || json.language || json.lang || '');
+
+        interceptorLog(`📢 [CodeChef:${source}] Posting CODESYNC_CODECHEF_ACCEPTED:`, {
+          subId,
+          problemCode,
+          contestCode,
+          lang,
+          codeLength: (saved.code || '').length,
+        });
+        window.postMessage({
+          type: 'CODESYNC_CODECHEF_ACCEPTED',
+          isHistorical: false,
+          payload: {
+            submissionId: subId,
+            problemCode,
+            contestCode,
+            code: saved.code || '',
+            lang,
+            timestamp: saved.timestamp || Math.floor(Date.now() / 1000),
+          },
+        }, '*');
+      }
+    }
+  };
 
   const originalFetch = window.fetch;
 
@@ -254,31 +435,11 @@ if (!(window as any).__codeSyncInjected) {
         }).catch(function() {});
       }
 
-      // ── 3. CodeChef Interception ───────────────────────────────────────────
-      if (isCodeChef && (url.includes('/api/ide/submit') || url.includes('/api/ide/run') || url.includes('/api/ide/status/'))) {
-        interceptorLog(`⚡ Intercepted CodeChef request: ${url}`);
+      // ── 3. CodeChef Fetch Interception ─────────────────────────────────────
+      if (isCodeChef && (url.includes('/api/ide/submit') || url.includes('/api/ide/status/') || url.includes('/languages/'))) {
         const cloned = response.clone();
         cloned.json().then(function(json) {
-          if (json) {
-            const isAccepted = json.status === 'SUCCESS' && (json.result_code === 'accepted' || json.result === 'AC' || json.result_code === '15' || json.score === 100);
-            if (isAccepted) {
-              const subId = String(json.submission_id || json.id || Date.now());
-              const probMatch = window.location.pathname.match(/(?:problems|submit)\/([A-Z0-9_]+)/i);
-              const problemCode = json.problem_code || json.problemCode || (probMatch ? probMatch[1] : 'CODECHEF');
-              const lang = json.language || json.lang || 'cpp';
-
-              interceptorLog('📢 CodeChef Accepted Submission Detected:', subId, problemCode);
-              window.postMessage({
-                type: 'CODESYNC_CODECHEF_ACCEPTED',
-                payload: {
-                  submissionId: subId,
-                  problemCode,
-                  lang,
-                  timestamp: Math.floor(Date.now() / 1000),
-                }
-              }, '*');
-            }
-          }
+          handleCodeChefSubmitResult(url, json, rawInitBody, reqMethod.toUpperCase(), 'fetch');
         }).catch(function() {});
       }
 
@@ -583,9 +744,14 @@ if (!(window as any).__codeSyncInjected) {
       }
     }
 
-    if (isCodeChef && (urlStr.includes('/api/ide/') || urlStr.includes('submit') || urlStr.includes('status'))) {
+    if (isCodeChef && (urlStr.includes('/api/ide/submit') || urlStr.includes('/api/ide/status/') || urlStr.includes('/languages/'))) {
       this.addEventListener('load', function(this: any) {
-        interceptorLog(`[DIAG][CodeChef:xhr] ${methodStr} ${this.status} ${urlStr}`);
+        try {
+          const json = JSON.parse(this.responseText);
+          handleCodeChefSubmitResult(urlStr, json, body, methodStr, 'xhr');
+        } catch {
+          // Ignore non-JSON CodeChef responses
+        }
       });
     }
 

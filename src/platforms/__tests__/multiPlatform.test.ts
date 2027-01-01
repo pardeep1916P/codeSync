@@ -1,6 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { CodeforcesAdapter } from '../codeforces';
-import { CodeChefAdapter } from '../codechef';
+import {
+  CodeChefAdapter,
+  parseCodeChefPageUrl,
+  extractCodeChefSubmitPayload,
+} from '../codechef';
 import {
   HackerRankAdapter,
   parseHackerRankSubmissionUrl,
@@ -77,6 +81,60 @@ describe('Multi-Platform Integration & Normalization', () => {
       expect(codechef.getFileExtension('JAVA')).toBe('java');
       expect(codechef.getFileExtension('C')).toBe('c');
       expect(codechef.getFileExtension('JS')).toBe('js');
+    });
+
+    it('parses CodeChef practice course, contest, and classic URLs', () => {
+      expect(
+        parseCodeChefPageUrl('https://www.codechef.com/practice/course/linked-lists-new/LINKEDP04/problems/PREP55')
+      ).toEqual({ contestCode: 'LINKEDP04', problemCode: 'PREP55' });
+
+      expect(
+        parseCodeChefPageUrl('https://www.codechef.com/START120D/problems/NEWPIECE')
+      ).toEqual({ contestCode: 'START120D', problemCode: 'NEWPIECE' });
+
+      expect(
+        parseCodeChefPageUrl('https://www.codechef.com/problems/FLOW001')
+      ).toEqual({ contestCode: 'PRACTICE', problemCode: 'FLOW001' });
+
+      expect(
+        parseCodeChefPageUrl('https://www.codechef.com/submit/FLOW001')
+      ).toEqual({ contestCode: 'PRACTICE', problemCode: 'FLOW001' });
+    });
+
+    it('extracts CodeChef submit payload from JSON and form-encoded bodies', () => {
+      expect(
+        extractCodeChefSubmitPayload(JSON.stringify({
+          sourceCode: 'print(1)',
+          language: '116',
+          problemCode: 'PREP55',
+          contestCode: 'LINKEDP04',
+        }))
+      ).toEqual({
+        code: 'print(1)',
+        lang: '116',
+        problemCode: 'PREP55',
+        contestCode: 'LINKEDP04',
+      });
+
+      expect(
+        extractCodeChefSubmitPayload('sourceCode=int+main()%7B%7D&language=44&problemCode=FLOW001&contestCode=PRACTICE')
+      ).toEqual({
+        code: 'int main(){}',
+        lang: '44',
+        problemCode: 'FLOW001',
+        contestCode: 'PRACTICE',
+      });
+    });
+
+    it('normalizes CodeChef languages and embedded difficulty ratings', () => {
+      expect(codechef.normalizeLanguage('PYTH 3')).toBe('python3');
+      expect(codechef.normalizeLanguage('C++17')).toBe('cpp');
+      expect(codechef.normalizeLanguage('JAVA')).toBe('java');
+      expect(codechef.normalizeLanguage('C#')).toBe('csharp');
+      expect(codechef.normalizeLanguage('JS')).toBe('javascript');
+      expect(codechef.normalizeDifficulty('Difficulty: 1120')).toBe('Easy');
+      expect(codechef.normalizeDifficulty('Difficulty: 1550')).toBe('Medium');
+      expect(codechef.normalizeDifficulty('Difficulty: 2050')).toBe('Hard');
     });
   });
 

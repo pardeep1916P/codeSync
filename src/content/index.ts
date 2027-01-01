@@ -16,7 +16,7 @@ import { htmlToMarkdown } from '../utils/html';
 import { logToBackground, warnToBackground } from '../utils/logger';
 import { LRUCache } from '../utils/lru';
 import { CodeforcesAdapter } from '../platforms/codeforces';
-import { CodeChefAdapter } from '../platforms/codechef';
+import { CodeChefAdapter, parseCodeChefPageUrl } from '../platforms/codechef';
 import { HackerRankAdapter } from '../platforms/hackerrank';
 import { GeeksforGeeksAdapter } from '../platforms/geeksforgeeks';
 import { getPlatformForUrl } from '../platforms/registry';
@@ -359,61 +359,117 @@ async function handleCodeforcesSubmission(data: CodeforcesPayload) {
 interface CodeChefPayload {
   submissionId: string;
   problemCode: string;
+  contestCode?: string;
+  code?: string;
   lang?: string;
-  timestamp?: number;
+  difficulty?: number | string;
+  timestamp?: number | string;
 }
 
 async function handleCodeChefSubmission(data: CodeChefPayload) {
   if (isContextInvalidated()) return;
-  const rawSubId = data.submissionId || `${Date.now()}`;
-  const subId = `cc_${rawSubId}`;
+  const rawSubId = String(data.submissionId || '').trim();
+  if (!/^\d+$/.test(rawSubId)) {
+    warnToBackground('CodeSync:Content', '[CodeChef] Ignoring invalid/missing submissionId:', rawSubId);
+    return;
+  }
 
-  logToBackground('CodeSync:Content', 'Handling CodeChef submission:', subId, data.problemCode);
+  const subId = `cc_${rawSubId}`;
+  const pageParts = parseCodeChefPageUrl(window.location.href);
+  const problemCode = data.problemCode || pageParts?.problemCode || '';
+  const contestCode = data.contestCode || pageParts?.contestCode || 'PRACTICE';
+  if (!problemCode) {
+    warnToBackground('CodeSync:Content', '[CodeChef] Missing problemCode for subId:', subId);
+    return;
+  }
+
+  logToBackground('CodeSync:Content', '[CodeChef] Handling submission:', {
+    subId,
+    problemCode,
+    contestCode,
+    lang: data.lang,
+    codeLength: (data.code || '').length,
+  });
 
   if (processedSubmissionIds.has(subId)) {
-    logToBackground('CodeSync:Content', 'CodeChef subId already processed:', subId);
+    logToBackground('CodeSync:Content', '[CodeChef] SubId already processed:', subId);
     return;
   }
   trackSubmissionId(subId);
 
-  const headingEl = document.querySelector('h1, .problem-code, .problem-title');
-  const domTitle = headingEl ? headingEl.textContent?.trim() : '';
-  const problemTitle = domTitle || data.problemCode;
+  const code = (data.code && data.code.trim()) ? data.code : extractPageCode();
+  if (!code.trim()) {
+    warnToBackground('CodeSync:Content', '[CodeChef] Source code unavailable — releasing dedup lock:', subId);
+    processedSubmissionIds.delete(subId);
+    return;
+  }
 
-  const statementEl = document.querySelector('.problem-statement, #problem-statement, .problem-description');
+  const timestampMs = toTimestampMs(data.timestamp);
+  const isOlderThan5Min = Boolean(data.timestamp) && (Date.now() - timestampMs > 300_000);
+  if (isOlderThan5Min) {
+    try {
+      if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+        const settingsData = await chrome.storage.local.get('settings');
+        const syncHistoricalOnView = settingsData.settings?.syncHistoricalOnView ?? false;
+        if (!syncHistoricalOnView) {
+          logToBackground('CodeSync:Content', '[CodeChef] Skipping historical submission (syncHistoricalOnView is false):', subId);
+          processedSubmissionIds.delete(subId);
+          return;
+        }
+      }
+    } catch {
+      processedSubmissionIds.delete(subId);
+      return;
+    }
+  }
+
+  const headingEl = document.querySelector('h1, [class*="problem-name"], [class*="ProblemTitle"], .problem-title, .problem-code');
+  const domTitle = headingEl?.textContent?.trim() || '';
+  const problemTitle = domTitle || problemCode;
+
+  const statementEl = document.querySelector('#problem-statement, .problem-statement, [class*="problem-statement"], .problem-description');
+  const problemUrl = window.location.href.split('?')[0] || `https://www.codechef.com/problems/${problemCode}`;
   const description = statementEl
     ? htmlToMarkdown(statementEl.innerHTML)
-    : `# ${problemTitle}\n\n[CodeChef Problem Link](https://www.codechef.com/problems/${data.problemCode})`;
+    : `# ${problemTitle}\n\n[CodeChef Problem Link](${problemUrl})`;
 
-  const difficulty = codeChefAdapter.normalizeDifficulty();
-  const code = extractPageCode() || `// CodeChef Submission #${rawSubId}\n// Problem: ${problemTitle}\n`;
-  const lang = data.lang || 'cpp';
-  const timestamp = (data.timestamp || Math.floor(Date.now() / 1000)) * 1000;
+  // Extract real difficulty rating/label from CodeChef DOM when interceptor didn't supply it
+  const diffEl = document.querySelector('[class*="difficulty"], [class*="Difficulty"], span[title*="rating" i]');
+  const rawDifficulty = data.difficulty ?? (diffEl?.textContent?.trim() || undefined);
+  const difficulty = codeChefAdapter.normalizeDifficulty(rawDifficulty);
+  const language = codeChefAdapter.normalizeLanguage(data.lang || '');
 
   const submission = {
     id: subId,
     platform: 'codechef' as const,
     problem: {
-      id: data.problemCode,
+      id: problemCode,
       title: problemTitle,
-      slug: `codechef-${data.problemCode.toLowerCase()}`,
+      slug: `codechef-${problemCode.toLowerCase()}`,
       difficulty,
       description,
       tags: ['CodeChef'],
-      url: `https://www.codechef.com/problems/${data.problemCode}`,
+      url: problemUrl,
       platform: 'codechef' as const,
     },
-    language: lang,
+    language,
     code,
-    timestamp,
+    timestamp: timestampMs,
     status: 'ACCEPTED' as const,
   };
 
-  logToBackground('CodeSync:Content', 'Dispatching CodeChef ENQUEUE_SUBMISSION:', submission.id, problemTitle);
+  logToBackground('CodeSync:Content', '[CodeChef] Dispatching ENQUEUE_SUBMISSION:', {
+    id: submission.id,
+    title: submission.problem.title,
+    difficulty: submission.problem.difficulty,
+    language: submission.language,
+    codeLength: submission.code.length,
+  });
+
   chrome.runtime.sendMessage(
     { action: 'ENQUEUE_SUBMISSION', payload: submission },
     (response) => {
-      logToBackground('CodeSync:Content', 'Background responded to CodeChef submission:', response);
+      logToBackground('CodeSync:Content', '[CodeChef] Background responded to ENQUEUE_SUBMISSION:', response);
     }
   );
 }

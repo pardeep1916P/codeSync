@@ -4,11 +4,11 @@
 
 ## Verified platform integration issues (from static audit of `src/content/` & `src/platforms/`)
 
-1. **CodeChef difficulty always defaults to `'Medium'`** — `src/content/index.ts` calls `codeChefAdapter.normalizeDifficulty()` with no argument (`line 368`).
+1. **CodeChef difficulty normalization — RESOLVED & VERIFIED** — `src/content/index.ts` now extracts rating/label from DOM/payload and passes it into `codeChefAdapter.normalizeDifficulty(rawDifficulty)`; user confirmed CodeChef working end-to-end.
 2. **Codeforces DOM fallback generates non-deterministic IDs** — `src/content/index.ts` passes `submissionId: \`dom_${Date.now()}\`` every 5 seconds while `.verdict-accepted` is visible, risking duplicate enqueues.
-3. **Codeforces & CodeChef write placeholder comments when code scraping fails** — both fall back to `extractPageCode()` DOM selectors and emit `// Codeforces Submission #...` or `// CodeChef Submission #...` stubs instead of fetching real submitted source.
-4. **CodeChef lacks XHR interception & DOM fallback** — `src/content/interceptor.ts` only checks `fetch` for CodeChef; `src/content/index.ts` has no CodeChef DOM fallback.
-5. **Codeforces & CodeChef lack historical submission guards** — neither checks `syncHistoricalOnView` for submissions older than 5 minutes.
+3. **Codeforces placeholder code stub** — Codeforces still falls back to `extractPageCode()` DOM selectors and emits `// Codeforces Submission #...` stubs instead of fetching real submitted source. (CodeChef resolved & verified: reads real `sourceCode` from `POST /api/ide/submit` body with `extractPageCode()` fallback and empty-code guard.)
+4. **CodeChef XHR interception — RESOLVED & VERIFIED** — unified `handleCodeChefSubmitResult()` for both `XMLHttpRequest` and `fetch` covering `/api/ide/{contest}/languages/{problem}`, `POST /api/ide/submit`, and `GET /api/ide/submit?solution_id=...`.
+5. **Codeforces lacks historical submission guard** — Codeforces does not yet check `syncHistoricalOnView` for submissions older than 5 minutes. (CodeChef resolved & verified.)
 6. **HackerRank live QA pending** — adapter, XHR/fetch interception on `/rest/contests/{contest}/challenges/{slug}/submissions`, challenge metadata pre-cache/fetch, historical guard, language/difficulty normalization, and unit tests are now implemented; awaiting live Chrome Accepted-submission verification (confirming exact `model.status`, `model.code`, and `model.created_at` fields).
 7. **GeeksforGeeks live capture — RESOLVED & VERIFIED** — live submission capture via `practiceapiorigin.geeksforgeeks.org/api/latest/problems/{slug}/submit/compile` and `/submission/submit/result` confirmed working end-to-end by user on `fix/platform-integrations`.
 8. **NeetCode exists only in `PlatformId` union** — no adapter, registry entry, manifest match, or interceptor exists.

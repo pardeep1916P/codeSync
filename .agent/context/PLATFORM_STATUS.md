@@ -7,7 +7,7 @@
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
 | **LeetCode** | ✅ `src/platforms/leetcode/` | ✅ | ✅ | ✅ | ✅ (GraphQL) | ✅ | ✅ | **Verified** (user baseline — DO NOT REGRESS) |
 | **Codeforces** | ✅ `src/platforms/codeforces/` | ✅ | ⚠️ Unverified | ⚠️ Minimal | ❌ DOM/stub fallback | ⚠️ Needs check | ❌ | **Implemented (Broken/Partial)** |
-| **CodeChef** | ✅ `src/platforms/codechef/` | ✅ | ⚠️ Unverified | ❌ Missing | ❌ DOM/stub fallback | ❌ Called with no arg | ❌ | **Implemented (Broken/Partial)** |
+| **CodeChef** | ✅ `src/platforms/codechef/` | ✅ | ✅ (`/api/ide/submit`) | ✅ (`/api/ide/submit` + `/languages/`) | ✅ (POST body + DOM fallback) | ✅ (DOM/API rating + label) | ✅ | **Verified** (user live-confirmed) |
 | **HackerRank** | ✅ `src/platforms/hackerrank/` | ✅ | ✅ (fallback) | ✅ (`/rest/contests/.../submissions`) | ✅ (`model.code` / REST GET) | ✅ (`difficulty_name`) | ✅ | **Implemented** (live QA pending) |
 | **GeeksforGeeks** | ✅ `src/platforms/geeksforgeeks/` | ✅ | ✅ (`practiceapiorigin` submit/result) | ✅ (fallback) | ✅ (POST request body + DOM fallback) | ✅ (`School`/`Basic`→`Easy`) | N/A (live capture only) | **Verified** (user live-confirmed) |
 | **NeetCode** | ❌ Union type only | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | **Proposed (Deferred)** |
