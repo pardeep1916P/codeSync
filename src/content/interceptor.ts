@@ -26,6 +26,61 @@ if (!(window as any).__codeSyncInjected) {
   if (startupHost.includes('hackerrank.com')) {
     interceptorLog('[HackerRank] Page detected — monitoring /rest/contests/.../challenges/.../submissions');
   }
+  if (startupHost.includes('geeksforgeeks.org')) {
+    interceptorLog('[GFG] Page detected — monitoring /api/latest/problems/.../submit/compile & submit/result');
+  }
+
+  const parseGfgBody = (body: unknown): { code: string; lang: string; submissionId: string } => {
+    const empty = { code: '', lang: '', submissionId: '' };
+    if (!body) return empty;
+    const pick = (obj: Record<string, any>) => ({
+      code: String(obj.user_code ?? obj.code ?? obj.source_code ?? ''),
+      lang: String(obj.language ?? obj.lang ?? obj.language_code ?? ''),
+      submissionId: String(obj.submission_id ?? obj.submissionId ?? ''),
+    });
+    if (typeof body === 'string') {
+      const trimmed = body.trim();
+      if (!trimmed) return empty;
+      if (trimmed.startsWith('{')) {
+        try {
+          const parsed = JSON.parse(trimmed);
+          if (parsed && typeof parsed === 'object') return pick(parsed);
+        } catch {
+          return empty;
+        }
+      }
+      try {
+        const params = new URLSearchParams(trimmed);
+        return {
+          code: params.get('user_code') || params.get('code') || params.get('source_code') || '',
+          lang: params.get('language') || params.get('lang') || params.get('language_code') || '',
+          submissionId: params.get('submission_id') || params.get('submissionId') || '',
+        };
+      } catch {
+        return empty;
+      }
+    }
+    if (typeof URLSearchParams !== 'undefined' && body instanceof URLSearchParams) {
+      return {
+        code: body.get('user_code') || body.get('code') || body.get('source_code') || '',
+        lang: body.get('language') || body.get('lang') || body.get('language_code') || '',
+        submissionId: body.get('submission_id') || body.get('submissionId') || '',
+      };
+    }
+    if (typeof FormData !== 'undefined' && body instanceof FormData) {
+      return {
+        code: String(body.get('user_code') ?? body.get('code') ?? body.get('source_code') ?? ''),
+        lang: String(body.get('language') ?? body.get('lang') ?? body.get('language_code') ?? ''),
+        submissionId: String(body.get('submission_id') ?? body.get('submissionId') ?? ''),
+      };
+    }
+    if (typeof body === 'object') return pick(body as Record<string, any>);
+    return empty;
+  };
+
+  if (!(window as any).__codeSyncGfgSubmissions) {
+    (window as any).__codeSyncGfgSubmissions = {};
+  }
 
   const originalFetch = window.fetch;
 
@@ -34,6 +89,20 @@ if (!(window as any).__codeSyncInjected) {
     const reqMethod = typeof args[0] === 'string'
       ? ((args[1] && args[1].method) || 'GET')
       : (args[0] instanceof Request ? args[0].method : ((args[1] && args[1].method) || 'GET'));
+    const rawInitBody = args[1] ? args[1].body : undefined;
+    let gfgReqBodyPromise: Promise<string | undefined> | null = null;
+    if (
+      window.location.hostname.includes('geeksforgeeks.org') &&
+      rawInitBody === undefined &&
+      args[0] instanceof Request &&
+      (reqUrl.includes('/submit/compile') || reqUrl.includes('/submission/submit/result'))
+    ) {
+      try {
+        gfgReqBodyPromise = args[0].clone().text().catch(() => undefined);
+      } catch {
+        gfgReqBodyPromise = null;
+      }
+    }
     const response = await originalFetch(...args);
 
     try {
@@ -43,6 +112,7 @@ if (!(window as any).__codeSyncInjected) {
       const isCodeforces = hostname.includes('codeforces.');
       const isCodeChef = hostname.includes('codechef.com');
       const isHackerRank = hostname.includes('hackerrank.com');
+      const isGeeksforGeeks = hostname.includes('geeksforgeeks.org');
 
       // ── 1. LeetCode Interception ───────────────────────────────────────────
       if (isLeetCode) {
@@ -256,6 +326,97 @@ if (!(window as any).__codeSyncInjected) {
         }
       }
 
+      // ── 5. GeeksforGeeks Fetch Interception ────────────────────────────────
+      if (isGeeksforGeeks && url.includes('geeksforgeeks.org/api/latest/problems/')) {
+        const submitMatch = url.match(/\/api\/latest\/problems\/([^/?#]+)\/submit\/compile(?:\/)?(?:[?#]|$)/i);
+        const resultMatch = /\/api\/latest\/problems\/submission\/submit\/result(?:\/)?(?:[?#]|$)/i.test(url);
+        const metaMatch = url.match(/\/api\/latest\/problems\/([^/?#]+)\/metainfo(?:\/)?(?:[?#]|$)/i);
+
+        if (submitMatch) {
+          const cloned = response.clone();
+          const bodySourcePromise = gfgReqBodyPromise || Promise.resolve(rawInitBody);
+          Promise.all([cloned.json(), bodySourcePromise]).then(function([json, bodyVal]) {
+            const subId = String(json?.results?.submission_id || '');
+            const slug = decodeURIComponent(submitMatch[1]);
+            const reqData = parseGfgBody(bodyVal);
+            if (subId) {
+              (window as any).__codeSyncRecentGfgSubId = subId;
+              (window as any).__codeSyncGfgSubmissions[subId] = {
+                slug,
+                code: reqData.code,
+                lang: reqData.lang,
+                timestamp: Math.floor(Date.now() / 1000),
+              };
+              interceptorLog('[GFG:fetch] Submission initiated:', {
+                subId,
+                slug,
+                lang: reqData.lang,
+                codeLength: reqData.code.length,
+              });
+            }
+          }).catch(function(err) {
+            interceptorLog('[GFG:fetch] submit parse error:', String(err));
+          });
+        } else if (resultMatch) {
+          const cloned = response.clone();
+          const bodySourcePromise = gfgReqBodyPromise || Promise.resolve(rawInitBody);
+          Promise.all([cloned.json(), bodySourcePromise]).then(function([json, bodyVal]) {
+            const reqData = parseGfgBody(bodyVal);
+            const subId = reqData.submissionId || String((window as any).__codeSyncRecentGfgSubId || '');
+            const statusStr = String(json?.status || '');
+            const viewMode = String(json?.view_mode || '');
+            const subStatus = json?.sub_status;
+            const isAccepted =
+              statusStr.toUpperCase() === 'SUCCESS' &&
+              (subStatus === 1 || viewMode.toLowerCase() === 'correct');
+
+            interceptorLog('[GFG:fetch] Result poll:', {
+              subId,
+              status: statusStr,
+              subStatus,
+              viewMode,
+              passed: json?.test_cases_processed,
+              total: json?.total_test_cases,
+              isAccepted,
+            });
+
+            if (isAccepted && subId) {
+              const saved = (window as any).__codeSyncGfgSubmissions[subId] || {};
+              const pageSlugMatch = window.location.pathname.match(/\/problems\/([^/?#]+)/i);
+              const slug = saved.slug || (pageSlugMatch ? decodeURIComponent(pageSlugMatch[1]) : '');
+              interceptorLog('📢 [GFG:fetch] Posting CODESYNC_GFG_ACCEPTED:', { subId, slug, codeLength: (saved.code || '').length, lang: saved.lang || '' });
+              window.postMessage({
+                type: 'CODESYNC_GFG_ACCEPTED',
+                isHistorical: false,
+                payload: {
+                  submissionId: subId,
+                  slug,
+                  code: saved.code || '',
+                  lang: saved.lang || '',
+                  timestamp: saved.timestamp || Math.floor(Date.now() / 1000),
+                },
+              }, '*');
+            }
+          }).catch(function(err) {
+            interceptorLog('[GFG:fetch] result parse error:', String(err));
+          });
+        } else if (metaMatch) {
+          const cloned = response.clone();
+          cloned.json().then(function(json) {
+            const results = json?.results;
+            if (results && results.id) {
+              window.postMessage({
+                type: 'CODESYNC_GFG_METADATA',
+                payload: {
+                  slug: decodeURIComponent(metaMatch[1]),
+                  problemId: String(results.id),
+                },
+              }, '*');
+            }
+          }).catch(function() {});
+        }
+      }
+
     } catch (e) {
       interceptorLog('Interceptor fetch error:', String(e));
     }
@@ -281,6 +442,61 @@ if (!(window as any).__codeSyncInjected) {
     const isCodeforces = window.location.hostname.includes('codeforces.');
     const isCodeChef = window.location.hostname.includes('codechef.com');
     const isHackerRank = window.location.hostname.includes('hackerrank.com');
+    const isGeeksforGeeks = window.location.hostname.includes('geeksforgeeks.org');
+
+    if (isGeeksforGeeks && urlStr.includes('geeksforgeeks.org/api/latest/problems/')) {
+      const submitMatch = urlStr.match(/\/api\/latest\/problems\/([^/?#]+)\/submit\/compile(?:\/)?(?:[?#]|$)/i);
+      const resultMatch = /\/api\/latest\/problems\/submission\/submit\/result(?:\/)?(?:[?#]|$)/i.test(urlStr);
+      if (submitMatch) {
+        this.addEventListener('load', function(this: any) {
+          try {
+            const json = JSON.parse(this.responseText);
+            const subId = String(json?.results?.submission_id || '');
+            const reqData = parseGfgBody(body);
+            if (subId) {
+              (window as any).__codeSyncRecentGfgSubId = subId;
+              (window as any).__codeSyncGfgSubmissions[subId] = {
+                slug: decodeURIComponent(submitMatch[1]),
+                code: reqData.code,
+                lang: reqData.lang,
+                timestamp: Math.floor(Date.now() / 1000),
+              };
+            }
+          } catch {
+            // Ignore XHR parse errors
+          }
+        });
+      } else if (resultMatch) {
+        this.addEventListener('load', function(this: any) {
+          try {
+            const json = JSON.parse(this.responseText);
+            const reqData = parseGfgBody(body);
+            const subId = reqData.submissionId || String((window as any).__codeSyncRecentGfgSubId || '');
+            const isAccepted =
+              String(json?.status || '').toUpperCase() === 'SUCCESS' &&
+              (json?.sub_status === 1 || String(json?.view_mode || '').toLowerCase() === 'correct');
+            if (isAccepted && subId) {
+              const saved = (window as any).__codeSyncGfgSubmissions[subId] || {};
+              const pageSlugMatch = window.location.pathname.match(/\/problems\/([^/?#]+)/i);
+              const slug = saved.slug || (pageSlugMatch ? decodeURIComponent(pageSlugMatch[1]) : '');
+              window.postMessage({
+                type: 'CODESYNC_GFG_ACCEPTED',
+                isHistorical: false,
+                payload: {
+                  submissionId: subId,
+                  slug,
+                  code: saved.code || '',
+                  lang: saved.lang || '',
+                  timestamp: saved.timestamp || Math.floor(Date.now() / 1000),
+                },
+              }, '*');
+            }
+          } catch {
+            // Ignore XHR parse errors
+          }
+        });
+      }
+    }
 
     if (isHackerRank && urlStr.includes('/rest/contests/') && urlStr.includes('/challenges/')) {
       const subMatch = urlStr.match(/\/rest\/contests\/([^/?#]+)\/challenges\/([^/?#]+)\/submissions(?:\/(\d+))?(?:[?#]|$)/i);

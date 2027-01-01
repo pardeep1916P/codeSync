@@ -6,12 +6,21 @@ import {
   parseHackerRankSubmissionUrl,
   parseHackerRankChallengePageUrl,
 } from '../hackerrank';
+import {
+  GeeksforGeeksAdapter,
+  parseGfgSubmitUrl,
+  parseGfgResultUrl,
+  parseGfgMetaUrl,
+  parseGfgProblemPageUrl,
+  extractGfgRequestPayload,
+} from '../geeksforgeeks';
 import { getPlatformForUrl, getAllPlatforms } from '../registry';
 
 describe('Multi-Platform Integration & Normalization', () => {
   const codeforces = new CodeforcesAdapter();
   const codechef = new CodeChefAdapter();
   const hackerrank = new HackerRankAdapter();
+  const gfg = new GeeksforGeeksAdapter();
 
   describe('CodeforcesAdapter', () => {
     it('matches Codeforces domains correctly', () => {
@@ -127,6 +136,66 @@ describe('Multi-Platform Integration & Normalization', () => {
       expect(hackerrank.getFileExtension('java21')).toBe('java');
       expect(hackerrank.getFileExtension('pypy3')).toBe('py');
       expect(hackerrank.getFileExtension('mysql')).toBe('sql');
+    });
+  });
+
+  describe('GeeksforGeeksAdapter', () => {
+    it('matches GeeksforGeeks URLs correctly', () => {
+      expect(gfg.matchesUrl('https://www.geeksforgeeks.org/problems/missing-number-in-array1416/1')).toBe(true);
+      expect(gfg.matchesUrl('https://practiceapi.geeksforgeeks.org/api/latest/problems/missing-number-in-array1416/metainfo/?slim=1')).toBe(true);
+      expect(gfg.matchesUrl('https://leetcode.com/problems/two-sum')).toBe(false);
+    });
+
+    it('parses GFG live API and problem page URLs', () => {
+      expect(
+        parseGfgSubmitUrl('https://practiceapiorigin.geeksforgeeks.org/api/latest/problems/missing-number-in-array1416/submit/compile/?')
+      ).toEqual({ slug: 'missing-number-in-array1416' });
+
+      expect(
+        parseGfgResultUrl('https://practiceapiorigin.geeksforgeeks.org/api/latest/problems/submission/submit/result/?')
+      ).toBe(true);
+      expect(parseGfgResultUrl('https://practiceapi.geeksforgeeks.org/api/latest/sprint/user/all-sprints')).toBe(false);
+
+      expect(
+        parseGfgMetaUrl('https://practiceapi.geeksforgeeks.org/api/latest/problems/missing-number-in-array1416/metainfo/?slim=1')
+      ).toEqual({ slug: 'missing-number-in-array1416' });
+
+      expect(
+        parseGfgProblemPageUrl('https://www.geeksforgeeks.org/problems/missing-number-in-array1416/1')
+      ).toEqual({ slug: 'missing-number-in-array1416' });
+    });
+
+    it('extracts GFG submission code, language, and submission_id from JSON and form bodies', () => {
+      expect(
+        extractGfgRequestPayload(JSON.stringify({ user_code: 'class Solution {}', language: 'java', submission_id: 'abc-123' }))
+      ).toEqual({ code: 'class Solution {}', lang: 'java', submissionId: 'abc-123' });
+
+      expect(
+        extractGfgRequestPayload('user_code=int+main()%7B%7D&language=cpp14&submission_id=xyz-789')
+      ).toEqual({ code: 'int main(){}', lang: 'cpp14', submissionId: 'xyz-789' });
+
+      expect(extractGfgRequestPayload(undefined)).toEqual({ code: '', lang: '', submissionId: '' });
+    });
+
+    it('normalizes GFG difficulties, languages, and extensions', () => {
+      expect(gfg.normalizeDifficulty('School')).toBe('Easy');
+      expect(gfg.normalizeDifficulty('Basic')).toBe('Easy');
+      expect(gfg.normalizeDifficulty('Easy')).toBe('Easy');
+      expect(gfg.normalizeDifficulty('Medium')).toBe('Medium');
+      expect(gfg.normalizeDifficulty('Hard')).toBe('Hard');
+      expect(gfg.normalizeDifficulty(undefined)).toBe('Medium');
+
+      expect(gfg.normalizeLanguage('cpp14')).toBe('cpp');
+      expect(gfg.normalizeLanguage('C#')).toBe('csharp');
+      expect(gfg.normalizeLanguage('python3')).toBe('python3');
+      expect(gfg.normalizeLanguage('Java')).toBe('java');
+      expect(gfg.normalizeLanguage('golang')).toBe('go');
+
+      expect(gfg.getFileExtension('javascript')).toBe('js');
+      expect(gfg.getFileExtension('typescript')).toBe('ts');
+      expect(gfg.getFileExtension('rust')).toBe('rs');
+      expect(gfg.getFileExtension('kotlin')).toBe('kt');
+      expect(gfg.getFileExtension('java')).toBe('java');
     });
   });
 

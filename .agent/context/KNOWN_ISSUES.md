@@ -10,7 +10,7 @@
 4. **CodeChef lacks XHR interception & DOM fallback** — `src/content/interceptor.ts` only checks `fetch` for CodeChef; `src/content/index.ts` has no CodeChef DOM fallback.
 5. **Codeforces & CodeChef lack historical submission guards** — neither checks `syncHistoricalOnView` for submissions older than 5 minutes.
 6. **HackerRank live QA pending** — adapter, XHR/fetch interception on `/rest/contests/{contest}/challenges/{slug}/submissions`, challenge metadata pre-cache/fetch, historical guard, language/difficulty normalization, and unit tests are now implemented; awaiting live Chrome Accepted-submission verification (confirming exact `model.status`, `model.code`, and `model.created_at` fields).
-7. **GeeksforGeeks has zero live capture logic** — `GeeksforGeeksAdapter` only implements `matchesUrl`/`getFileExtension` (with minimal language map); zero hooks in `src/content/interceptor.ts` or `src/content/index.ts`.
+7. **GeeksforGeeks live capture — RESOLVED & VERIFIED** — live submission capture via `practiceapiorigin.geeksforgeeks.org/api/latest/problems/{slug}/submit/compile` and `/submission/submit/result` confirmed working end-to-end by user on `fix/platform-integrations`.
 8. **NeetCode exists only in `PlatformId` union** — no adapter, registry entry, manifest match, or interceptor exists.
 
 ## Non-code documentation / housekeeping issues

@@ -9,7 +9,7 @@
 | **Codeforces** | ✅ `src/platforms/codeforces/` | ✅ | ⚠️ Unverified | ⚠️ Minimal | ❌ DOM/stub fallback | ⚠️ Needs check | ❌ | **Implemented (Broken/Partial)** |
 | **CodeChef** | ✅ `src/platforms/codechef/` | ✅ | ⚠️ Unverified | ❌ Missing | ❌ DOM/stub fallback | ❌ Called with no arg | ❌ | **Implemented (Broken/Partial)** |
 | **HackerRank** | ✅ `src/platforms/hackerrank/` | ✅ | ✅ (fallback) | ✅ (`/rest/contests/.../submissions`) | ✅ (`model.code` / REST GET) | ✅ (`difficulty_name`) | ✅ | **Implemented** (live QA pending) |
-| **GeeksforGeeks** | ⚠️ Stub (`matchesUrl` + `ext`) | ✅ | ❌ Missing | ❌ Missing | ❌ Missing | ❌ Missing | ❌ | **Proposed / Not Working** |
+| **GeeksforGeeks** | ✅ `src/platforms/geeksforgeeks/` | ✅ | ✅ (`practiceapiorigin` submit/result) | ✅ (fallback) | ✅ (POST request body + DOM fallback) | ✅ (`School`/`Basic`→`Easy`) | N/A (live capture only) | **Verified** (user live-confirmed) |
 | **NeetCode** | ❌ Union type only | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | **Proposed (Deferred)** |
 
 > Do not promote any platform to **Verified** until unit tests AND live browser submission QA pass and are recorded in `.agent/context/changes/`.

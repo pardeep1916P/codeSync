@@ -18,11 +18,13 @@ import { LRUCache } from '../utils/lru';
 import { CodeforcesAdapter } from '../platforms/codeforces';
 import { CodeChefAdapter } from '../platforms/codechef';
 import { HackerRankAdapter } from '../platforms/hackerrank';
+import { GeeksforGeeksAdapter } from '../platforms/geeksforgeeks';
 import { getPlatformForUrl } from '../platforms/registry';
 
 const codeforcesAdapter = new CodeforcesAdapter();
 const codeChefAdapter = new CodeChefAdapter();
 const hackerRankAdapter = new HackerRankAdapter();
+const gfgAdapter = new GeeksforGeeksAdapter();
 
 interface QuestionMetadata {
   questionId: string;
@@ -47,6 +49,7 @@ interface HackerRankChallengeMeta {
 }
 
 const hackerRankCache = new LRUCache<string, HackerRankChallengeMeta>(50);
+const gfgMetaCache = new LRUCache<string, { problemId: string }>(50);
 
 // ── Processed submissions tracker (Bounded to prevent memory leaks) ──────────
 const processedSubmissionIds = new LRUCache<string, boolean>(200);
@@ -614,6 +617,115 @@ async function handleHackerRankSubmission(data: HackerRankPayload, isHistoricalE
   );
 }
 
+// ── GeeksforGeeks Submission Handler ───────────────────────────────────────
+interface GfgPayload {
+  submissionId: string;
+  slug: string;
+  code?: string;
+  lang?: string;
+  timestamp?: number;
+}
+
+function extractGfgDomMetadata(slug: string) {
+  const titleEl = document.querySelector('[class*="problems_header_content__title"] h3, [class*="problems_header_content__title"], h3');
+  const rawTitle = titleEl?.textContent?.trim() || '';
+  const title = (rawTitle && !/problem solved successfully/i.test(rawTitle))
+    ? rawTitle
+    : slug.replace(/-\d+$/, '').replace(/\d+$/, '').replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()).trim() || slug;
+
+  const difficultyEl = document.querySelector('[class*="problems_header_description"] strong, [class*="problems_difficulty"], span[class*="difficulty"]');
+  const rawDiff = difficultyEl?.textContent?.trim() || '';
+
+  const contentEl = document.querySelector('[class*="problems_problem_content"]');
+  const problemUrl = `https://www.geeksforgeeks.org/problems/${slug}/1`;
+  const description = contentEl
+    ? htmlToMarkdown(contentEl.innerHTML)
+    : `# ${title}\n\n[GeeksforGeeks Problem Link](${problemUrl})`;
+
+  const tagEls = document.querySelectorAll('[class*="problems_tag_container"] a, [class*="problems_accordion_tags"] a');
+  const tags = tagEls.length > 0
+    ? Array.from(new Set(Array.from(tagEls).map(el => el.textContent?.trim() || '').filter(Boolean)))
+    : ['GeeksforGeeks'];
+
+  return {
+    title,
+    difficulty: gfgAdapter.normalizeDifficulty(rawDiff),
+    description,
+    tags,
+    url: problemUrl,
+  };
+}
+
+async function handleGfgSubmission(data: GfgPayload) {
+  if (isContextInvalidated()) return;
+  const rawSubId = String(data.submissionId || '').trim();
+  if (!rawSubId) {
+    warnToBackground('CodeSync:Content', '[GFG] Missing submissionId — skipping');
+    return;
+  }
+
+  const subId = `gfg_${rawSubId}`;
+  const slug = data.slug || (window.location.pathname.match(/\/problems\/([^/?#]+)/i)?.[1] || '');
+  if (!slug) {
+    warnToBackground('CodeSync:Content', '[GFG] Missing problem slug for subId:', subId);
+    return;
+  }
+
+  logToBackground('CodeSync:Content', '[GFG] Handling submission:', { subId, slug, lang: data.lang, codeLength: (data.code || '').length });
+
+  if (processedSubmissionIds.has(subId)) {
+    logToBackground('CodeSync:Content', '[GFG] SubId already processed:', subId);
+    return;
+  }
+  trackSubmissionId(subId);
+
+  const code = (data.code && data.code.trim()) ? data.code : extractPageCode();
+  if (!code.trim()) {
+    warnToBackground('CodeSync:Content', '[GFG] Submission code is empty — releasing dedup lock:', subId);
+    processedSubmissionIds.delete(subId);
+    return;
+  }
+
+  const timestampMs = toTimestampMs(data.timestamp);
+  const meta = extractGfgDomMetadata(slug);
+  const cachedId = gfgMetaCache.get(slug)?.problemId;
+  const language = gfgAdapter.normalizeLanguage(data.lang || '');
+
+  const submission = {
+    id: subId,
+    platform: 'geeksforgeeks' as const,
+    problem: {
+      id: cachedId || slug,
+      title: meta.title,
+      slug: `geeksforgeeks-${slug.toLowerCase()}`,
+      difficulty: meta.difficulty,
+      description: meta.description,
+      tags: meta.tags,
+      url: meta.url,
+      platform: 'geeksforgeeks' as const,
+    },
+    language,
+    code,
+    timestamp: timestampMs,
+    status: 'ACCEPTED' as const,
+  };
+
+  logToBackground('CodeSync:Content', '[GFG] Dispatching ENQUEUE_SUBMISSION:', {
+    id: submission.id,
+    title: submission.problem.title,
+    difficulty: submission.problem.difficulty,
+    language: submission.language,
+    codeLength: submission.code.length,
+  });
+
+  chrome.runtime.sendMessage(
+    { action: 'ENQUEUE_SUBMISSION', payload: submission },
+    (response) => {
+      logToBackground('CodeSync:Content', '[GFG] Background responded to ENQUEUE_SUBMISSION:', response);
+    }
+  );
+}
+
 // ── Main entry point ───────────────────────────────────────────────────────
 function initContentScript() {
   const matchedPlatform = getPlatformForUrl(window.location.href);
@@ -630,9 +742,9 @@ function initContentScript() {
       '[HackerRank] Adapter active — listening for /rest/contests/.../challenges/.../submissions XHR/fetch responses.'
     );
   } else if (matchedPlatform?.id === 'geeksforgeeks') {
-    warnToBackground(
+    logToBackground(
       'CodeSync:Content',
-      '[DIAG][GeeksforGeeks] Adapter matched URL, but GeeksforGeeks interception/handler/DOM fallback are NOT implemented yet in interceptor.ts or content/index.ts.'
+      '[GFG] Adapter active — listening for /api/latest/problems/.../submit/compile & submit/result responses.'
     );
   }
 
@@ -734,6 +846,15 @@ function initContentScript() {
 
     if (event.data?.type === 'CODESYNC_HACKERRANK_ACCEPTED' && event.data.payload) {
       await handleHackerRankSubmission(event.data.payload, isHistorical);
+    }
+
+    if (event.data?.type === 'CODESYNC_GFG_METADATA' && event.data.payload?.slug) {
+      gfgMetaCache.set(event.data.payload.slug, { problemId: String(event.data.payload.problemId || '') });
+      return;
+    }
+
+    if (event.data?.type === 'CODESYNC_GFG_ACCEPTED' && event.data.payload) {
+      await handleGfgSubmission(event.data.payload);
     }
   };
 
