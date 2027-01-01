@@ -86,6 +86,32 @@ describe('CodeChef', () => {
     expect((await accepted('PRACTICE'))?.contest).toEqual({ code: 'START272B' });
   });
 
+  it.each([
+    'https://www.codechef.com/practice/course/linked-lists/LINKEDP04/problems/ABC',
+    'https://www.codechef.com/learn/course/linked-lists/LINKEDP04/problems/ABC',
+  ])('treats a course as practice, without asking for its times: %s', async (url) => {
+    visit(url);
+    vi.mocked(fetch).mockClear();
+    const submission = await accepted('LINKEDP04');
+    expect(submission?.id).toMatch(/^cc_/);
+    expect(submission).not.toHaveProperty('contest');
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('passes on the end read from the page', async () => {
+    visit('https://www.codechef.com/START272B/problems/ABC');
+    const respond = (body: unknown) => vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify(body)));
+    respond({ time: { start: 1000, end: 8200, current: 4600 } });
+    const running = (await accepted('START272B'))?.contest;
+    expect(Math.abs(running!.endsAt! - (Date.now() + 3_600_000))).toBeLessThan(5000);
+    respond({ time: { start: 1000, end: 8200, current: 9000 } });
+    expect((await accepted('START272B'))!.contest!.endsAt).toBeLessThan(Date.now());
+    respond({ status: 'error', message: 'Please check contest code. No such contest exists.' });
+    expect((await accepted('START272B'))?.contest).toEqual({ code: 'START272B', endsAt: 0 });
+    vi.mocked(fetch).mockImplementation(async () => new Response('{}', { status: 403 }));
+    expect((await accepted('START272B'))?.contest).toEqual({ code: 'START272B' });
+  });
+
   it('does not invent a contest for practice problems', async () => {
     visit('https://www.codechef.com/problems/ABC');
     const submission = await accepted('PRACTICE');
@@ -115,6 +141,8 @@ describe('HackerRank', () => {
     expect((await accepted('w39'))?.contest).toEqual({ code: 'w39', endsAt: 0 });
     vi.mocked(fetch).mockImplementation(async () => new Response('Access Denied', { status: 403 }));
     expect((await accepted('w39'))?.contest).toEqual({ code: 'w39' });
+    vi.mocked(fetch).mockImplementation(async () => new Response('{}', { status: 404 }));
+    expect((await accepted('w39'))?.contest).toEqual({ code: 'w39', endsAt: 0 });
   });
 
   it('does not treat the practice area as a contest', async () => {

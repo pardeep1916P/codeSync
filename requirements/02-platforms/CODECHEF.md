@@ -25,4 +25,4 @@
 
 ## Contest hold-back
 
-The submission carries its contest code, taken from the request or from the page address. The queue looks up the contest and syncs the solution only after it has ended. Courses are contests that last for years in the CodeChef API; anything longer than a year counts as practice.
+The submission carries its contest code, taken from the request or from the page address. The queue looks up the contest and syncs the solution only after it has ended. Submissions made under `/practice/` or `/learn/` are practice and MUST NOT be held, although courses have contest codes too. Elsewhere, anything longer than a year counts as practice. The page looks up the contest times first; the queue asks again only when they are missing or the contest is over.

@@ -335,6 +335,25 @@ interface CodeChefPayload {
   timestamp?: number | string;
 }
 
+/** Courses have contest codes too, but are practice. */
+function isCodeChefPracticePage(): boolean {
+  return /^\/(practice|learn)\//i.test(window.location.pathname);
+}
+
+/** Asked from the page first, so that one failed request of the background worker holds nothing back. */
+async function fetchCodeChefContestTimes(contest: string): Promise<LocalContestTimes> {
+  try {
+    const res = await fetch(`https://www.codechef.com/api/contests/${encodeURIComponent(contest)}`, { credentials: 'include' });
+    const body = res.ok ? await res.json() : null;
+    if (/no such contest/i.test(body?.message ?? '')) return { endsAt: 0 };
+    if (!body?.time?.start || !body.time.end || !body.time.current) return {};
+    return toLocalContestTimes(body.time.start, body.time.end, body.time.current);
+  } catch (err) {
+    warnToBackground('CodeSync:Content', '[CodeChef] Error fetching contest times:', String(err));
+    return {};
+  }
+}
+
 async function handleCodeChefSubmission(data: CodeChefPayload) {
   if (isContextInvalidated()) return;
   const rawSubId = String(data.submissionId || '').trim();
@@ -347,7 +366,8 @@ async function handleCodeChefSubmission(data: CodeChefPayload) {
   const pageParts = parseCodeChefPageUrl(window.location.href);
   const problemCode = data.problemCode || pageParts?.problemCode || '';
   // The interceptor reports PRACTICE when the request names no contest, but the page may show one
-  const contestCode = [data.contestCode, pageParts?.contestCode].find((code) => code && code.toUpperCase() !== 'PRACTICE') || 'PRACTICE';
+  const contestCode = (!isCodeChefPracticePage()
+    && [data.contestCode, pageParts?.contestCode].find((code) => code && code.toUpperCase() !== 'PRACTICE')) || 'PRACTICE';
   if (!problemCode) {
     warnToBackground('CodeSync:Content', '[CodeChef] Missing problemCode for subId:', subId);
     return;
@@ -412,7 +432,7 @@ async function handleCodeChefSubmission(data: CodeChefPayload) {
   const submission = {
     id: subId,
     platform: 'codechef' as const,
-    ...(contestCode !== 'PRACTICE' ? { contest: { code: contestCode } } : {}),
+    ...(contestCode !== 'PRACTICE' ? { contest: { code: contestCode, ...await fetchCodeChefContestTimes(contestCode) } } : {}),
     problem: {
       id: problemCode,
       title: problemTitle,
@@ -517,6 +537,7 @@ async function fetchHackerRankChallenge(contest: string, slug: string): Promise<
 async function fetchHackerRankContestTimes(contest: string): Promise<LocalContestTimes> {
   try {
     const res = await fetch(`https://www.hackerrank.com/rest/contests/${encodeURIComponent(contest)}`, { credentials: 'include' });
+    if (res.status === 404) return { endsAt: 0 };
     const model = res.ok ? (await res.json())?.model : null;
     if (!model) return {};
     if (model.ended === true || model.epoch_endtime === 0) return { endsAt: 0 };
