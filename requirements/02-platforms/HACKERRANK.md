@@ -1,17 +1,26 @@
 # Platform Spec: HackerRank
 
-- **Status:** Proposed (Adapter stub only — **zero interception; fix target**)
+- **Status:** Verified (user live-confirmed an accepted submission)
 - **Adapter:** `src/platforms/hackerrank/index.ts`
-- **Last updated:** 2027-01-01
+- **Live capture:** `src/content/interceptor.ts`, `handleHackerRankSubmission()` in `src/content/index.ts`
+- **Last updated:** 2027-01-02
 
 ## Supported domains
 
 - `https://*.hackerrank.com/*`
 
-## Verified gaps to fix (from code audit)
+## Difficulty normalization
 
-1. `src/platforms/hackerrank/index.ts` only provides `matchesUrl()` and `getFileExtension()`. It lacks `normalizeDifficulty()` and any metadata/code helpers.
-2. `src/content/interceptor.ts` has **zero** HackerRank `fetch` or `XMLHttpRequest` interception.
-3. `src/content/index.ts` has **zero** HackerRank message listener, handler, or DOM fallback detection.
-4. `public/manifest.json` already grants `host_permissions` and injects `interceptor.js` / `content.js` on `https://*.hackerrank.com/*`, so injection works — only the capture & normalization pipeline is missing.
-5. Need to inspect live HackerRank submission polling endpoints (typically REST endpoints returning submission status/code/challenge metadata), extract real submitted code, problem statement, tags/difficulty, and use stable `hr_<submissionId>` deduplication IDs.
+- `Easy` / `Basic` → `Easy`
+- `Medium` / `Intermediate` → `Medium`
+- `Hard` / `Advanced` / `Expert` → `Hard`
+- Anything else → `Medium`
+
+## Capture requirements
+
+1. Intercept `/rest/contests/{contest}/challenges/{slug}/submissions` through `XMLHttpRequest`, with `fetch` as a fallback.
+2. Only sync submissions with the status `Accepted`.
+3. Take code, language and time from the response. When something is missing, request the submission from the same REST API. Never queue a submission without its source.
+4. Take title, statement, tags and difficulty from the challenge endpoint.
+5. Use `hr_<submissionId>` as the submission ID and `hackerrank-<slug>` as the problem slug.
+6. Submissions older than 5 minutes need `syncHistoricalOnView`.

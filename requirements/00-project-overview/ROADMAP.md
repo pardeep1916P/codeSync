@@ -18,10 +18,10 @@ Historical phase write-ups are preserved in [`.agent/context/history/phases/`](.
 
 - **Phase 7 — Multi-Platform Integration Fixes & Parity (`v1.3.0`, branch `fix/platform-integrations`):**
   - Manifest permissions, `stats.json` multi-platform breakdown, and Options page platform activity grid are implemented.
-  - **Remaining:** Fix and verify real end-to-end submission capture, source code extraction, metadata/difficulty parsing, and deduplication for HackerRank without regressing LeetCode.
+  - Submission capture for Codeforces, CodeChef, HackerRank, and GeeksforGeeks is implemented and live-confirmed.
+  - **Remaining:** The open checks listed in `.agent/context/NEXT_STEPS.md`.
 
 ## Backlog / future phases
 
-- **High priority:** Manually verify HackerRank live + DOM fallback capture.
 - **Medium priority:** Customizable commit message templates, enhanced streak graphs, custom folder structuring rules, NeetCode adapter.
 - **Low priority:** AI problem summaries & complexity analysis, multi-language README styling themes.
