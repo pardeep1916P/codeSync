@@ -13,6 +13,7 @@ import { WhatsNewModal } from './components/WhatsNewModal';
 import { getExtensionVersion } from '../utils/version';
 import { Footer } from './components/Footer';
 import { isAuthError } from '../github/client';
+import { devLog } from '../utils/logger';
 
 export const Popup: React.FC = () => {
   const store = useStore();
@@ -68,7 +69,7 @@ export const Popup: React.FC = () => {
     };
 
     const handleRuntimeMessage = (message: { action: string; payload: { problemTitle: string; error?: string; queueLength?: number } }) => {
-      console.log('[CodeSync:Popup] Received runtime message:', message.action, message.payload);
+      devLog('CodeSync:Popup', 'Received runtime message:', message.action, message.payload);
       if (message.action === 'SYNC_SUCCESS') {
         showToast(`Synced "${message.payload.problemTitle}" successfully!`, 'success');
         initialize();
@@ -137,7 +138,7 @@ export const Popup: React.FC = () => {
 
   useEffect(() => {
     const fetchPendingDetails = async () => {
-      console.log('[CodeSync:Popup] fetchPendingDetails triggered. store.commitQueue:', store.commitQueue);
+      devLog('CodeSync:Popup', 'fetchPendingDetails triggered. store.commitQueue:', store.commitQueue);
       if (store.commitQueue.length === 0) {
         setPendingSubmissions([]);
         return;
@@ -171,7 +172,7 @@ export const Popup: React.FC = () => {
         return { id, title: `Submission #${id}`, lang: '' };
       });
 
-      console.log('[CodeSync:Popup] fetchPendingDetails finished. Resolved pending items:', list);
+      devLog('CodeSync:Popup', 'fetchPendingDetails finished. Resolved pending items:', list);
       setPendingSubmissions(list);
     };
 

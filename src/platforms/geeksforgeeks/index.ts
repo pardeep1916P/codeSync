@@ -15,7 +15,7 @@ export class GeeksforGeeksAdapter implements PlatformAdapter {
     const lang = (language || '').toLowerCase().trim();
     if (lang.includes('cpp') || lang.includes('c++')) return 'cpp';
     if (lang.includes('csharp') || lang.includes('c#')) return 'cs';
-    if (lang.includes('c')) return 'c';
+    if (lang === 'c' || lang.startsWith('c ') || lang.includes('gcc') || lang.includes('clang')) return 'c';
     if (lang.includes('java')) return 'java';
     if (lang.includes('python')) return 'py';
     if (lang.includes('javascript') || lang.includes('js')) return 'js';

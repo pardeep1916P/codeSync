@@ -2,7 +2,10 @@
 if (!(window as any).__codeSyncInjected) {
   (window as any).__codeSyncInjected = true;
 
+  const logsEnabled = !import.meta.env.PROD || import.meta.env.VITE_ENABLE_LOGS === 'true';
+
   const interceptorLog = (...args: any[]) => {
+    if (!logsEnabled) return;
     console.log('[CodeSync:Interceptor]', ...args);
     window.postMessage({
       type: 'CODESYNC_LOG',
@@ -250,16 +253,21 @@ if (!(window as any).__codeSyncInjected) {
           }
 
           if (isCodeforces && json) {
-            const verdict = json.verdict || json.status;
-            if (verdict === 'OK') {
-              const subId = String(json.submissionId || Date.now());
+            const verdict = json.verdict || json.status || (json.result && json.result[0] ? json.result[0].verdict : null);
+            if (verdict === 'OK' || verdict === 'Accepted') {
+              const subId = String(json.submissionId || json.id || (json.result && json.result[0] ? json.result[0].id : Date.now()));
               const contestMatch = window.location.pathname.match(/(?:contest|problemset\/problem)\/(\d+)\/([A-Z0-9]+)/i);
+              const contestId = json.contestId || (contestMatch ? contestMatch[1] : 'CF');
+              const index = json.index || json.problem?.index || (contestMatch ? contestMatch[2] : 'A');
               window.postMessage({
                 type: 'CODESYNC_CODEFORCES_ACCEPTED',
                 payload: {
                   submissionId: subId,
-                  contestId: contestMatch ? contestMatch[1] : 'CF',
-                  index: contestMatch ? contestMatch[2] : 'A',
+                  contestId,
+                  index,
+                  problemName: json.problemName || json.problem?.name || `${contestId}${index}`,
+                  lang: json.language || json.programType || '',
+                  rating: json.rating || json.problem?.rating || 1200,
                   timestamp: Math.floor(Date.now() / 1000),
                 }
               }, '*');

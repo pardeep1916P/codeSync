@@ -1,10 +1,10 @@
 import { Submission } from '../parser/types';
-import { GitHubClient } from '../github/client';
+import { GitHubClient, isAuthError } from '../github/client';
 import { ReadmeGenerator } from '../readme';
 import { storage } from '../storage';
-import { updateReadmeTable, computeGitSha } from './readmeTable';
-import { getFileExtension } from '../utils/languages';
+import { updateReadmeTable, computeGitSha, resolveFileExtension } from './readmeTable';
 import { getLocalStorage } from '../utils/chrome';
+import { devLog, devWarn } from '../utils/logger';
 
 export class CommitQueue {
   private isProcessing = false;
@@ -21,9 +21,9 @@ export class CommitQueue {
   }
 
   private async enqueueInternal(submission: Submission): Promise<void> {
-    console.log('[CodeSync:Queue] Starting enqueue for:', submission.id, submission.problem.title);
+    devLog('CodeSync:Queue', 'Starting enqueue for:', submission.id, submission.problem.title);
     const settings = await storage.getSettings();
-    console.log('[CodeSync:Queue] Current settings at enqueue:', {
+    devLog('CodeSync:Queue', 'Current settings at enqueue:', {
       syncOnAccept: settings.syncOnAccept,
       queueLength: settings.commitQueue.length,
       currentQueue: settings.commitQueue,
@@ -31,7 +31,7 @@ export class CommitQueue {
     
     // Check for duplicates of the exact same submission ID
     if (settings.commitQueue.includes(submission.id)) {
-      console.log('[CodeSync:Queue] Submission ID already in queue, skipping:', submission.id);
+      devLog('CodeSync:Queue', 'Submission ID already in queue, skipping:', submission.id);
       return;
     }
 
@@ -45,7 +45,7 @@ export class CommitQueue {
       const isSameLanguage = data && data.language && submission.language && data.language.toLowerCase().trim() === submission.language.toLowerCase().trim();
       
       if (isSameProblem && isSameLanguage) {
-        console.log('[CodeSync:Queue] Deduplicating previous pending submission for same problem:', id);
+        devLog('CodeSync:Queue', 'Deduplicating previous pending submission for same problem:', id);
         keysToRemove.push(`sub_${id}`);
       } else {
         cleanedQueue.push(id);
@@ -62,7 +62,7 @@ export class CommitQueue {
     }
 
     // Store submission details temporarily
-    console.log('[CodeSync:Queue] Saving sub payload to storage:', `sub_${submission.id}`);
+    devLog('CodeSync:Queue', 'Saving sub payload to storage:', `sub_${submission.id}`);
     if (typeof chrome !== 'undefined' && chrome.storage) {
       await chrome.storage.local.set({ [`sub_${submission.id}`]: submission });
     } else {
@@ -71,31 +71,31 @@ export class CommitQueue {
 
     // Add to queue
     const updatedQueue = [...cleanedQueue, submission.id];
-    console.log('[CodeSync:Queue] Updating settings.commitQueue to:', updatedQueue);
+    devLog('CodeSync:Queue', 'Updating settings.commitQueue to:', updatedQueue);
     await storage.updateSettings({ commitQueue: updatedQueue });
 
     // Only process immediately if instant sync is enabled
     if (settings.syncOnAccept) {
-      console.log('[CodeSync:Queue] syncOnAccept is true, triggering processQueue()');
+      devLog('CodeSync:Queue', 'syncOnAccept is true, triggering processQueue()');
       await this.processQueue();
     } else {
-      console.log('[CodeSync:Queue] syncOnAccept is false, notifying queue updated with length:', updatedQueue.length);
+      devLog('CodeSync:Queue', 'syncOnAccept is false, notifying queue updated with length:', updatedQueue.length);
       // Notify the popup that the queue updated so the count refreshes
       this.notifyQueueUpdated(updatedQueue.length, submission.problem.title);
     }
   }
 
   /**
-   * Processes all pending submissions in the queue with ultra-fast batching.
-   * Single problem or 10+ queued problems sync in a single atomic Git Tree commit.
+   * Processes all pending submissions in chronological order using chained Git Tree commits
+   * with a single deferred branch ref update at the end of the batch.
    */
   async processQueue(): Promise<void> {
     if (this.isProcessing) {
-      console.log('[CodeSync:Queue] processQueue already in progress, skipping duplicate call');
+      devLog('CodeSync:Queue', 'processQueue already in progress, skipping duplicate call');
       return;
     }
     this.isProcessing = true;
-    console.log('[CodeSync:Queue] processQueue started');
+    devLog('CodeSync:Queue', 'processQueue started');
 
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
       await chrome.storage.local.set({ codesync_is_syncing: true });
@@ -104,21 +104,21 @@ export class CommitQueue {
     try {
       const settings = await storage.getSettings();
       if (!settings.githubToken || !settings.selectedRepo) {
-        console.warn('[CodeSync:Queue] Cannot process queue: missing token or repo');
+        devWarn('CodeSync:Queue', 'Cannot process queue: missing token or repo');
         return;
       }
 
       const client = new GitHubClient(settings.githubToken);
       const repoFullName = settings.selectedRepo;
       const pendingIds = [...settings.commitQueue];
-      console.log('[CodeSync:Queue] Pending IDs to commit:', pendingIds);
+      devLog('CodeSync:Queue', 'Pending IDs to commit:', pendingIds);
       if (pendingIds.length === 0) {
-        console.log('[CodeSync:Queue] No pending IDs in queue to commit');
+        devLog('CodeSync:Queue', 'No pending IDs in queue to commit');
         return;
       }
 
       // 1. Fetch entire repository sync context in ONE batched request (via GraphQL or parallel REST)
-      console.log('[CodeSync:Queue] Fetching sync context for repo:', repoFullName);
+      devLog('CodeSync:Queue', 'Fetching sync context for repo:', repoFullName);
       const context = await client.fetchSyncContext(repoFullName);
 
       let workingReadme = context.rootReadmeContent;
@@ -158,7 +158,7 @@ export class CommitQueue {
       }
 
       if (validSubmissions.length === 0) {
-        console.log('[CodeSync:Queue] No valid submissions to commit');
+        devLog('CodeSync:Queue', 'No valid submissions to commit');
         return;
       }
 
@@ -168,14 +168,15 @@ export class CommitQueue {
       let currentBaseTreeSha = context.baseTreeSha;
       const processedIds: string[] = [];
       const problemTitles: string[] = [];
+      const problemReadmeCache = new Map<string, string>();
 
       for (let i = 0; i < validSubmissions.length; i++) {
         const submission = validSubmissions[i];
         const isLastSubmission = (i === validSubmissions.length - 1);
         const problem = submission.problem;
-        const fileExtension = this.getFileExtension(submission.language);
-        const layout = settings.folderLayout || 'difficulty';
         const platform = (submission.platform || problem.platform || 'leetcode').toLowerCase();
+        const fileExtension = this.getFileExtension(submission.language, platform);
+        const layout = settings.folderLayout || 'difficulty';
         let problemFolder = `${problem.slug}`;
         if (layout === 'platform') {
           problemFolder = `${platform}/${problem.slug}`;
@@ -189,9 +190,22 @@ export class CommitQueue {
         // Check if this problem slug was already tracked
         const isNewProblem = !workingStats.shas[problem.slug];
 
+        // Preserve existing multi-language solutions when updating a previously solved problem README
+        let existingProblemReadme: string | null = problemReadmeCache.get(readmePath) || null;
+        if (!existingProblemReadme && workingStats.shas[problem.slug]?.['README.md']) {
+          try {
+            const existingFile = await client.getFileContent(repoFullName, readmePath, context.branch);
+            existingProblemReadme = existingFile?.content || null;
+          } catch (err) {
+            if (isAuthError(err)) throw err;
+            existingProblemReadme = null;
+          }
+        }
+
         // Generate problem README and update table in memory
-        const readmeContent = ReadmeGenerator.generate(problem, submission, null);
-        workingReadme = updateReadmeTable(workingReadme, problem, submission, repoFullName, problemFolder);
+        const readmeContent = ReadmeGenerator.generate(problem, submission, existingProblemReadme);
+        problemReadmeCache.set(readmePath, readmeContent);
+        workingReadme = updateReadmeTable(workingReadme, problem, submission, repoFullName, problemFolder, fileExtension);
 
         // Compute Git SHAs
         const [codeSha, problemReadmeSha] = await Promise.all([
@@ -240,9 +254,10 @@ export class CommitQueue {
           theme: activeThemeId,
         };
         try {
-          const encoded = typeof btoa !== 'undefined' 
-            ? btoa(JSON.stringify(statePayload)) 
-            : Buffer.from(JSON.stringify(statePayload)).toString('base64');
+          const stateJson = JSON.stringify(statePayload);
+          const encoded = typeof btoa !== 'undefined'
+            ? btoa(Array.from(new TextEncoder().encode(stateJson), byte => String.fromCharCode(byte)).join(''))
+            : Buffer.from(stateJson, 'utf8').toString('base64');
           workingStats.codesync_state = `cs:${encoded}`;
         } catch {
           // ignore encoding failure fallback
@@ -262,7 +277,7 @@ export class CommitQueue {
         const commitMessage = `feat(${platform}): add solution for ${problem.title}`;
         const authorDate = submission.timestamp ? new Date(submission.timestamp).toISOString() : undefined;
 
-        console.log(`[CodeSync:Queue] Creating commit for ${problem.title} with timestamp: ${authorDate}`);
+        devLog('CodeSync:Queue', `Creating commit for ${problem.title} with timestamp: ${authorDate}`);
 
         const result = await client.createCommit(repoFullName, {
           message: commitMessage,
@@ -339,8 +354,8 @@ export class CommitQueue {
     await storage.updateSettings({ commitQueue: updatedQueue });
   }
 
-  getFileExtension(language: string): string {
-    return getFileExtension(language);
+  getFileExtension(language: string, platform?: string): string {
+    return resolveFileExtension(language, platform);
   }
 
   private notifySyncResult(problemTitle: string, success: boolean, errorMessage?: string) {

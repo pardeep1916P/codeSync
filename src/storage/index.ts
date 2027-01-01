@@ -1,5 +1,6 @@
 import { getLocalStorage, setLocalStorage, removeLocalStorage } from '../utils/chrome';
 import { encryptToken, decryptToken } from '../utils/crypto';
+import { devLog, devWarn } from '../utils/logger';
 
 export type FolderLayout = 'flat' | 'platform' | 'difficulty';
 
@@ -96,9 +97,9 @@ export async function runStorageMigrations(
       try {
         currentSettings = migrate(currentSettings);
         hasChanges = true;
-        console.log(`[CodeSync:Storage] Successfully migrated schema to version ${targetVersion}`);
+        devLog('CodeSync:Storage', `Successfully migrated schema to version ${targetVersion}`);
       } catch (err) {
-        console.warn(`[CodeSync:Storage] Migration to version ${targetVersion} encountered an error:`, err);
+        devWarn('CodeSync:Storage', `Migration to version ${targetVersion} encountered an error:`, err);
         // In case of migration failure, ensure schemaVersion is updated to avoid infinite retry loops
         currentSettings.schemaVersion = targetVersion;
         hasChanges = true;
@@ -120,7 +121,7 @@ export const storage = {
     const data = await getLocalStorage('settings');
     const rawSettings = data.settings as Record<string, unknown> | undefined;
     if (!rawSettings) {
-      console.log('[CodeSync:Storage] No settings found in storage, returning DEFAULT_SETTINGS');
+      devLog('CodeSync:Storage', 'No settings found in storage, returning DEFAULT_SETTINGS');
       return { ...DEFAULT_SETTINGS };
     }
 
@@ -136,12 +137,12 @@ export const storage = {
       migrated.githubToken = await decryptToken(migrated.githubToken);
     }
 
-    console.log('[CodeSync:Storage] getSettings returning settings with commitQueue length:', migrated.commitQueue?.length, 'user:', migrated.githubUser);
+    devLog('CodeSync:Storage', 'getSettings returning settings with commitQueue length:', migrated.commitQueue?.length, 'user:', migrated.githubUser);
     return migrated;
   },
 
   async updateSettings(settings: Partial<UserSettings>): Promise<UserSettings> {
-    console.log('[CodeSync:Storage] updateSettings called with keys:', Object.keys(settings), 'commitQueue:', settings.commitQueue);
+    devLog('CodeSync:Storage', 'updateSettings called with keys:', Object.keys(settings), 'commitQueue:', settings.commitQueue);
     const current = await this.getSettings();
     const updated: UserSettings = { 
       ...current, 
@@ -155,7 +156,7 @@ export const storage = {
     }
 
     await setLocalStorage({ settings: toStore });
-    console.log('[CodeSync:Storage] updateSettings saved to storage successfully. Queue length:', updated.commitQueue?.length);
+    devLog('CodeSync:Storage', 'updateSettings saved to storage successfully. Queue length:', updated.commitQueue?.length);
     return updated;
   },
 

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { CodeforcesAdapter } from '../codeforces';
 import { CodeChefAdapter } from '../codechef';
+import { GeeksforGeeksAdapter } from '../geeksforgeeks';
 import { getPlatformForUrl, getAllPlatforms } from '../registry';
 
 describe('Multi-Platform Integration & Normalization', () => {
@@ -62,6 +63,20 @@ describe('Multi-Platform Integration & Normalization', () => {
       expect(codechef.getFileExtension('JAVA')).toBe('java');
       expect(codechef.getFileExtension('C')).toBe('c');
       expect(codechef.getFileExtension('JS')).toBe('js');
+    });
+  });
+
+  describe('GeeksforGeeksAdapter', () => {
+    const gfg = new GeeksforGeeksAdapter();
+
+    it('does not misclassify languages containing the letter c as C', () => {
+      expect(gfg.getFileExtension('C')).toBe('c');
+      expect(gfg.getFileExtension('C (gcc 9.2)')).toBe('c');
+      expect(gfg.getFileExtension('C++17')).toBe('cpp');
+      expect(gfg.getFileExtension('C#')).toBe('cs');
+      expect(gfg.getFileExtension('Scala')).toBe('txt');
+      expect(gfg.getFileExtension('Clojure')).toBe('txt');
+      expect(gfg.getFileExtension('Racket')).toBe('txt');
     });
   });
 

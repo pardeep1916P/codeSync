@@ -124,9 +124,14 @@ export class GitHubClient {
       const url = `/repos/${repoFullName}/contents/${path}${branch ? `?ref=${branch}` : ''}`;
       const response = await this.request<{ content: string; sha: string; encoding: string }>(url);
       
-      // Decode base64 content
+      // Decode base64 content safely as UTF-8
       const cleanBase64 = response.content.replace(/\s/g, '');
-      const content = atob(cleanBase64);
+      const binaryStr = atob(cleanBase64);
+      const bytes = new Uint8Array(binaryStr.length);
+      for (let i = 0; i < binaryStr.length; i++) {
+        bytes[i] = binaryStr.charCodeAt(i);
+      }
+      const content = new TextDecoder('utf-8').decode(bytes);
 
       return { content, sha: response.sha };
     } catch (e: unknown) {

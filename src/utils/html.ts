@@ -5,10 +5,11 @@ const markdownCache = new LRUCache<string, string>(100);
 /**
  * Converts LeetCode problem HTML description to clean GitHub Markdown.
  */
-export function htmlToMarkdown(html: string): string {
+export function htmlToMarkdown(html: string, baseUrl = 'https://leetcode.com'): string {
   if (!html) return '';
 
-  const cached = markdownCache.get(html);
+  const cacheKey = `${baseUrl}\0${html}`;
+  const cached = markdownCache.get(cacheKey);
   if (cached !== undefined) return cached;
 
   let text = html;
@@ -50,7 +51,8 @@ export function htmlToMarkdown(html: string): string {
 
   // Images
   text = text.replace(/<img[^>]*src=["']([^"']+)["'][^>]*>/g, (match, src) => {
-    const absoluteSrc = src.startsWith('/') ? `https://leetcode.com${src}` : src;
+    const normalizedBase = baseUrl.replace(/\/+$/, '');
+    const absoluteSrc = src.startsWith('/') ? `${normalizedBase}${src}` : src;
     const altMatch = match.match(/alt=["']([^"']+)["']/);
     const alt = altMatch ? altMatch[1] : 'image';
     return `![${alt}](${absoluteSrc})`;
@@ -68,6 +70,6 @@ export function htmlToMarkdown(html: string): string {
     .replace(/\n{3,}/g, '\n\n') // collapse multiple newlines
     .trim();
 
-  markdownCache.set(html, text);
+  markdownCache.set(cacheKey, text);
   return text;
 }

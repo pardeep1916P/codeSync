@@ -1,6 +1,7 @@
 import { CommitQueue } from '../queue';
 import { Submission } from '../parser/types';
 import { storage } from '../storage';
+import { devLog, isLoggingEnabled } from '../utils/logger';
 
 const queue = new CommitQueue();
 
@@ -92,6 +93,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message.action === 'LOG') {
     const { level, prefix, args } = message.payload || {};
+    if (!isLoggingEnabled() && level !== 'error') return false;
     const formattedPrefix = `[${prefix || 'CodeSync'}]`;
     if (level === 'warn') {
       console.warn(formattedPrefix, ...(args || []));
@@ -105,11 +107,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   if (message.action === 'ENQUEUE_SUBMISSION') {
     const submission = message.payload as Submission;
-    console.log('[CodeSync:Background] Received ENQUEUE_SUBMISSION for:', submission?.id, submission?.problem?.title);
+    devLog('CodeSync:Background', 'Received ENQUEUE_SUBMISSION for:', submission?.id, submission?.problem?.title);
     
     queue.enqueue(submission)
       .then(() => {
-        console.log('[CodeSync:Background] Successfully processed enqueue for:', submission?.id);
+        devLog('CodeSync:Background', 'Successfully processed enqueue for:', submission?.id);
         sendResponse({ success: true });
       })
       .catch((err) => {
@@ -121,10 +123,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (message.action === 'TRIGGER_SYNC') {
-    console.log('[CodeSync:Background] Received TRIGGER_SYNC');
+    devLog('CodeSync:Background', 'Received TRIGGER_SYNC');
     queue.processQueue()
       .then(() => {
-        console.log('[CodeSync:Background] TRIGGER_SYNC completed successfully');
+        devLog('CodeSync:Background', 'TRIGGER_SYNC completed successfully');
         sendResponse({ success: true });
       })
       .catch((err) => {

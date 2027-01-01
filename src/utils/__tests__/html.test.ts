@@ -35,6 +35,7 @@ describe('htmlToMarkdown', () => {
     const html = '<img src="/assets/img.png" alt="Example Diagram" />';
     const md = htmlToMarkdown(html);
     expect(md).toBe('![Example Diagram](https://leetcode.com/assets/img.png)');
+    expect(htmlToMarkdown(html, 'https://codeforces.com')).toBe('![Example Diagram](https://codeforces.com/assets/img.png)');
   });
 
   it('handles empty or blank string gracefully', () => {

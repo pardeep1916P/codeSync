@@ -1,10 +1,26 @@
 import { Problem, Submission } from '../parser/types';
 import { getFileExtension, getLanguageDisplayName } from '../utils/languages';
+import { getAllPlatforms, getPlatformForUrl } from '../platforms/registry';
+
+export function resolveFileExtension(language: string, platform?: string, problemUrl?: string): string {
+  const normalizedPlatform = platform?.toLowerCase().trim();
+  const adapter = normalizedPlatform
+    ? getAllPlatforms().find(a => a.id === normalizedPlatform)
+    : (problemUrl ? getPlatformForUrl(problemUrl) : null);
+  if (adapter) {
+    const ext = adapter.getFileExtension(language);
+    if (ext && ext !== 'txt') return ext;
+  }
+  return getFileExtension(language);
+}
 
 export function getPlatformName(url: string): string {
   const lowercase = (url || '').toLowerCase();
   if (lowercase.includes('leetcode.com') || lowercase.includes('leetcode.cn')) return 'LeetCode';
+  if (lowercase.includes('codeforces.com') || lowercase.includes('codeforces.net')) return 'Codeforces';
+  if (lowercase.includes('codechef.com')) return 'CodeChef';
   if (lowercase.includes('hackerrank.com')) return 'HackerRank';
+  if (lowercase.includes('geeksforgeeks.org')) return 'GeeksforGeeks';
   return 'LeetCode'; // default fallback
 }
 
@@ -39,10 +55,11 @@ export function updateReadmeTable(
   problem: Problem,
   submission: Submission,
   repoName?: string,
-  problemFolder?: string
+  problemFolder?: string,
+  fileExtension?: string
 ): string {
   const platform = getPlatformName(problem.url);
-  const fileExt = getFileExtension(submission.language);
+  const fileExt = fileExtension || resolveFileExtension(submission.language, submission.platform || problem.platform, problem.url);
   const basePath = problemFolder ? problemFolder.replace(/^\.?\/*/, '') : problem.slug;
   const solutionPath = `./${basePath}/${problem.slug}.${fileExt}`;
   const problemUrl = problem.url || `https://leetcode.com/problems/${problem.slug}/`;

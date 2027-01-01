@@ -104,7 +104,12 @@ async function fetchSubmissionDetails(submissionId: string) {
     }
   `;
 
-  const response = await fetch('https://leetcode.com/graphql', {
+  const graphqlUrl =
+    typeof window !== 'undefined' && window.location?.hostname?.includes('leetcode.')
+      ? `${window.location.origin}/graphql`
+      : 'https://leetcode.com/graphql';
+
+  const response = await fetch(graphqlUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -296,7 +301,7 @@ async function handleCodeforcesSubmission(data: CodeforcesPayload) {
 
   const statementEl = document.querySelector('.problem-statement');
   const description = statementEl
-    ? htmlToMarkdown(statementEl.innerHTML)
+    ? htmlToMarkdown(statementEl.innerHTML, window.location.origin)
     : `# ${problemTitle}\n\n[Codeforces Problem Link](https://codeforces.com/contest/${data.contestId}/problem/${data.index})`;
 
   const tagElements = document.querySelectorAll('.tag-box');
@@ -364,7 +369,7 @@ async function handleCodeChefSubmission(data: CodeChefPayload) {
 
   const statementEl = document.querySelector('.problem-statement, #problem-statement, .problem-description');
   const description = statementEl
-    ? htmlToMarkdown(statementEl.innerHTML)
+    ? htmlToMarkdown(statementEl.innerHTML, window.location.origin)
     : `# ${problemTitle}\n\n[CodeChef Problem Link](https://www.codechef.com/problems/${data.problemCode})`;
 
   const difficulty = codeChefAdapter.normalizeDifficulty();
@@ -543,8 +548,14 @@ function initContentScript() {
         if (cfAccepted) {
           const contestMatch = window.location.pathname.match(/(?:contest|problemset\/problem)\/(\d+)\/([A-Z0-9]+)/i);
           if (contestMatch) {
+            const subLink = document.querySelector('a[href*="/submission/"]') as HTMLAnchorElement | null;
+            const subLinkMatch = subLink?.getAttribute('href')?.match(/\/submission\/(\d+)/);
+            const fallbackId = cfAccepted.getAttribute('data-submission-id')
+              || cfAccepted.closest('[data-submission-id]')?.getAttribute('data-submission-id')
+              || (subLinkMatch ? subLinkMatch[1] : null)
+              || `dom_${contestMatch[1]}_${contestMatch[2].toLowerCase()}`;
             await handleCodeforcesSubmission({
-              submissionId: `dom_${Date.now()}`,
+              submissionId: fallbackId,
               contestId: contestMatch[1],
               index: contestMatch[2],
             });
