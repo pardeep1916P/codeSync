@@ -58,5 +58,6 @@ CodeSync intercepts accepted coding problem submissions in real time, queues the
 - Past submissions viewed via the platform's history tab or direct historical URL visits (timestamp > 5 minutes ago) MUST be discarded immediately when `syncHistoricalOnView === false`.
 - When `syncHistoricalOnView === true`, historical submissions MUST be queued/synced using their original accepted timestamp without altering or overwriting newer solutions in identical languages.
 - The system MUST use a modular `PlatformAdapter` interface (`src/platforms/`) supporting LeetCode, Codeforces, HackerRank, GeeksforGeeks, and CodeChef (`codechef.com`).
+- Codeforces solutions submitted to a contest that is still running MUST be held back and queued only after the contest phase is `FINISHED`.
 
 

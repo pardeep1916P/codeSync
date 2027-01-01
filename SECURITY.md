@@ -2,20 +2,20 @@
 
 ## Supported Versions
 
-Use this section to tell people about which versions of your project are
-currently being supported with security updates.
+Security fixes are released for the latest minor version. Please update before reporting.
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 5.1.x   | :white_check_mark: |
-| 5.0.x   | :x:                |
-| 4.0.x   | :white_check_mark: |
-| < 4.0   | :x:                |
+| 1.3.x   | :white_check_mark: |
+| < 1.3   | :x:                |
 
 ## Reporting a Vulnerability
 
-Use this section to tell people how to report a vulnerability.
+Please do not publish details of a vulnerability in a public issue.
 
-Tell them where to go, how often they can expect to get an update on a
-reported vulnerability, what to expect if the vulnerability is accepted or
-declined, etc.
+1. Open the repository's **Security** tab and choose **Report a vulnerability**.
+2. If that option is not available, open an issue that only asks for a private contact, without any details.
+
+Include the CodeSync version, the browser, the steps to reproduce and the impact you expect. Never include a real GitHub token.
+
+Issues involving token storage, the OAuth flow, or code running on the supported coding sites are especially relevant.

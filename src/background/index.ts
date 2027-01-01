@@ -156,9 +156,9 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message.action === 'TRIGGER_SYNC') {
     console.log('[CodeSync:Background] Received TRIGGER_SYNC');
     queue.processQueue()
-      .then(() => {
-        console.log('[CodeSync:Background] TRIGGER_SYNC completed successfully');
-        sendResponse({ success: true });
+      .then((result) => {
+        console.log('[CodeSync:Background] TRIGGER_SYNC finished:', result);
+        sendResponse(result);
       })
       .catch((err) => {
         console.error('[CodeSync:Background] TRIGGER_SYNC failed:', err);
@@ -226,6 +226,9 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           }
 
           if (token) {
+            // The popup closes as soon as the GitHub window takes focus, so it cannot be
+            // relied on to receive and store the token
+            await storage.updateSettings({ githubToken: token });
             sendResponse({ success: true, token });
             return;
           }

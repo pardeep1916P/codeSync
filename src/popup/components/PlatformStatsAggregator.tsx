@@ -1,5 +1,5 @@
 import React from 'react';
-import { Theme } from '../../styles/themes';
+import { Theme, tint } from '../../styles/themes';
 import {
   PlatformIconProps,
   LeetCodeIcon,
@@ -89,7 +89,7 @@ export const PlatformStatsAggregator: React.FC<PlatformStatsAggregatorProps> = (
           backgroundColor: activeTheme.cardBg, 
           borderColor: activeTheme.border, 
           color: activeTheme.text,
-          opacity: 0.7 
+          opacity: 0.85 
         }}
       >
         Select a target repository above to view multi-platform activity breakdown.
@@ -109,10 +109,10 @@ export const PlatformStatsAggregator: React.FC<PlatformStatsAggregatorProps> = (
         borderColor: activeTheme.border,
       }}
     >
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b" style={{ borderColor: 'rgba(255,255,255,0.06)' }}>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b" style={{ borderColor: activeTheme.border }}>
         <div>
-          <p className="text-xs leading-relaxed opacity-60">
-            Real-time solution counts synchronized to <span className="font-bold font-mono" style={{ color: activeTheme.textHighlight }}>{selectedRepo}</span>.
+          <p className="text-xs leading-relaxed opacity-80">
+            Solutions synchronized to <span className="font-bold font-mono break-words" style={{ color: activeTheme.textHighlight }}>{selectedRepo}</span>.
           </p>
         </div>
         <div 
@@ -149,7 +149,7 @@ export const PlatformStatsAggregator: React.FC<PlatformStatsAggregatorProps> = (
                 <div
                   className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 p-1.5"
                   style={{
-                    backgroundColor: hasCount ? platform.bg : 'rgba(255,255,255,0.04)',
+                    backgroundColor: hasCount ? platform.bg : tint(4),
                     color: hasCount ? platform.color : activeTheme.text,
                     border: `1px solid ${hasCount ? platform.border : activeTheme.border}`,
                   }}
@@ -161,13 +161,13 @@ export const PlatformStatsAggregator: React.FC<PlatformStatsAggregatorProps> = (
                     className="text-xs font-bold truncate"
                     style={{
                       color: hasCount ? activeTheme.textHighlight : activeTheme.text,
-                      opacity: hasCount ? 1 : 0.6,
+                      opacity: hasCount ? 1 : 0.8,
                     }}
                   >
                     {platform.name}
                   </span>
-                  <span className="text-[10px] font-mono opacity-40 uppercase tracking-wider">
-                    {hasCount ? 'Active' : 'No Submissions'}
+                  <span className="text-[10px] font-mono opacity-75 uppercase tracking-wider">
+                    {hasCount ? 'Synced' : 'No solutions yet'}
                   </span>
                 </div>
               </div>
@@ -176,12 +176,12 @@ export const PlatformStatsAggregator: React.FC<PlatformStatsAggregatorProps> = (
                   className="text-sm font-black font-mono"
                   style={{
                     color: hasCount ? activeTheme.textHighlight : activeTheme.text,
-                    opacity: hasCount ? 1 : 0.4,
+                    opacity: hasCount ? 1 : 0.75,
                   }}
                 >
                   {count}
                 </span>
-                <span className="text-[9px] font-mono opacity-40 uppercase">solved</span>
+                <span className="text-[10px] font-mono opacity-75 uppercase">solved</span>
               </div>
             </div>
           );
@@ -199,7 +199,7 @@ export const PlatformStatsAggregator: React.FC<PlatformStatsAggregatorProps> = (
             <div
               className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 p-1.5"
               style={{
-                backgroundColor: totalSolved > 0 ? 'rgba(16, 185, 129, 0.15)' : 'rgba(255,255,255,0.04)',
+                backgroundColor: totalSolved > 0 ? 'rgba(16, 185, 129, 0.15)' : tint(4),
                 color: activeTheme.accent,
                 border: `1px solid ${totalSolved > 0 ? 'rgba(16, 185, 129, 0.3)' : activeTheme.border}`,
               }}
@@ -210,7 +210,7 @@ export const PlatformStatsAggregator: React.FC<PlatformStatsAggregatorProps> = (
               <span className="text-xs font-bold truncate" style={{ color: activeTheme.textHighlight }}>
                 Total Solutions
               </span>
-              <span className="text-[10px] font-mono opacity-40 uppercase tracking-wider">
+              <span className="text-[10px] font-mono opacity-75 uppercase tracking-wider">
                 5 Platforms
               </span>
             </div>
@@ -219,7 +219,7 @@ export const PlatformStatsAggregator: React.FC<PlatformStatsAggregatorProps> = (
             <span className="text-sm font-black font-mono" style={{ color: activeTheme.accent }}>
               {totalSolved}
             </span>
-            <span className="text-[9px] font-mono opacity-40 uppercase">total</span>
+            <span className="text-[10px] font-mono opacity-75 uppercase">total</span>
           </div>
         </div>
       </div>

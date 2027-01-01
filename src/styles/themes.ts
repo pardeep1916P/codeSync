@@ -781,6 +781,23 @@ export const THEMES: Record<string, Theme> = {
   }
 };
 
+/** Translucent overlay made from the current text color, so it is visible on dark and light themes. */
+export const tint = (percent: number): string => `color-mix(in srgb, currentColor ${percent}%, transparent)`;
+
+/** Opaque background for cards floating above the page. */
+export const surfaceColor = (theme: Theme): string => (theme.bg === '#000000' ? '#09090b' : theme.bg);
+
+const STATUS_COLORS = {
+  info: { dark: '#60a5fa', light: '#1d4ed8' },
+  history: { dark: '#c084fc', light: '#7e22ce' },
+  paused: { dark: '#f97316', light: '#c2410c' },
+  active: { dark: '#34d399', light: '#047857' },
+};
+
+/** Status color that stays readable on the theme's background. */
+export const statusColor = (theme: Theme, status: keyof typeof STATUS_COLORS): string =>
+  STATUS_COLORS[status][parseInt(theme.bg.slice(1, 3), 16) > 127 ? 'light' : 'dark'];
+
 export const getSavedThemeId = (): string => {
   if (typeof localStorage !== 'undefined') {
     return localStorage.getItem('codesync_theme') || 'amoled';

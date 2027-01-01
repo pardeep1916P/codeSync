@@ -290,7 +290,6 @@ if (!(window as any).__codeSyncInjected) {
       const url = reqUrl;
       const hostname = window.location.hostname;
       const isLeetCode = hostname.includes('leetcode.com') || hostname.includes('leetcode.cn');
-      const isCodeforces = hostname.includes('codeforces.');
       const isCodeChef = hostname.includes('codechef.com');
       const isHackerRank = hostname.includes('hackerrank.com');
       const isGeeksforGeeks = hostname.includes('geeksforgeeks.org');
@@ -401,41 +400,7 @@ if (!(window as any).__codeSyncInjected) {
         }
       }
 
-      // ── 2. Codeforces Interception ─────────────────────────────────────────
-      if (isCodeforces && (url.includes('/data/submit') || url.includes('/data/judge') || url.includes('/data/problemSubmission') || url.includes('mySubmissions') || url.includes('/api/'))) {
-        interceptorLog(`⚡ Intercepted Codeforces request: ${url}`);
-        const cloned = response.clone();
-        cloned.json().then(function(json) {
-          if (json) {
-            const verdict = json.verdict || json.status || (json.result && json.result[0] ? json.result[0].verdict : null);
-            if (verdict === 'OK' || verdict === 'Accepted') {
-              const subId = String(json.submissionId || json.id || (json.result && json.result[0] ? json.result[0].id : Date.now()));
-              const contestMatch = window.location.pathname.match(/(?:contest|problemset\/problem)\/(\d+)\/([A-Z0-9]+)/i);
-              const contestId = json.contestId || (contestMatch ? contestMatch[1] : 'CF');
-              const index = json.index || json.problem?.index || (contestMatch ? contestMatch[2] : 'Problem');
-              const problemName = json.problemName || json.problem?.name || `${contestId}${index}`;
-              const lang = json.language || json.programType || '';
-              const rating = json.rating || json.problem?.rating || 1200;
-
-              interceptorLog('📢 Codeforces Accepted Submission Detected:', subId, `${contestId}${index}`);
-              window.postMessage({
-                type: 'CODESYNC_CODEFORCES_ACCEPTED',
-                payload: {
-                  submissionId: subId,
-                  contestId,
-                  index,
-                  problemName,
-                  lang,
-                  rating,
-                  timestamp: Math.floor(Date.now() / 1000),
-                }
-              }, '*');
-            }
-          }
-        }).catch(function() {});
-      }
-
-      // ── 3. CodeChef Fetch Interception ─────────────────────────────────────
+      // ── 2. CodeChef Fetch Interception ─────────────────────────────────────
       if (isCodeChef && (url.includes('/api/ide/submit') || url.includes('/api/ide/status/') || url.includes('/languages/'))) {
         const cloned = response.clone();
         cloned.json().then(function(json) {
@@ -443,7 +408,7 @@ if (!(window as any).__codeSyncInjected) {
         }).catch(function() {});
       }
 
-      // ── 4. HackerRank Fetch Interception (fallback alongside XHR) ─────────
+      // ── 3. HackerRank Fetch Interception (fallback alongside XHR) ─────────
       if (isHackerRank && url.includes('/rest/contests/') && url.includes('/challenges/')) {
         const subMatch = url.match(/\/rest\/contests\/([^/?#]+)\/challenges\/([^/?#]+)\/submissions(?:\/(\d+))?(?:[?#]|$)/i);
         if (subMatch) {
@@ -487,7 +452,7 @@ if (!(window as any).__codeSyncInjected) {
         }
       }
 
-      // ── 5. GeeksforGeeks Fetch Interception ────────────────────────────────
+      // ── 4. GeeksforGeeks Fetch Interception ────────────────────────────────
       if (isGeeksforGeeks && url.includes('geeksforgeeks.org/api/latest/problems/')) {
         const submitMatch = url.match(/\/api\/latest\/problems\/([^/?#]+)\/submit\/compile(?:\/)?(?:[?#]|$)/i);
         const resultMatch = /\/api\/latest\/problems\/submission\/submit\/result(?:\/)?(?:[?#]|$)/i.test(url);
@@ -755,7 +720,22 @@ if (!(window as any).__codeSyncInjected) {
       });
     }
 
-    if (isGraphQL || isCheck || isCodeforces) {
+    // Codeforces loads the source for its "view source" popup through jQuery
+    if (isCodeforces && urlStr.includes('/data/submitSource')) {
+      this.addEventListener('load', function(this: any) {
+        try {
+          const source = JSON.parse(this.responseText)?.source;
+          const submissionId = new URLSearchParams(typeof body === 'string' ? body : '').get('submissionId');
+          if (source && submissionId) {
+            window.postMessage({ type: 'CODESYNC_CODEFORCES_SOURCE', payload: { submissionId, source } }, '*');
+          }
+        } catch {
+          // Ignore non-JSON Codeforces responses
+        }
+      });
+    }
+
+    if (isGraphQL || isCheck) {
       this.addEventListener('load', function(this: any) {
         try {
           const json = JSON.parse(this.responseText);
@@ -785,23 +765,6 @@ if (!(window as any).__codeSyncInjected) {
                   memory: details.memory || '',
                   timestamp: details.timestamp || Math.floor(Date.now() / 1000),
                   question: details.question || null,
-                }
-              }, '*');
-            }
-          }
-
-          if (isCodeforces && json) {
-            const verdict = json.verdict || json.status;
-            if (verdict === 'OK') {
-              const subId = String(json.submissionId || Date.now());
-              const contestMatch = window.location.pathname.match(/(?:contest|problemset\/problem)\/(\d+)\/([A-Z0-9]+)/i);
-              window.postMessage({
-                type: 'CODESYNC_CODEFORCES_ACCEPTED',
-                payload: {
-                  submissionId: subId,
-                  contestId: contestMatch ? contestMatch[1] : 'CF',
-                  index: contestMatch ? contestMatch[2] : 'A',
-                  timestamp: Math.floor(Date.now() / 1000),
                 }
               }, '*');
             }

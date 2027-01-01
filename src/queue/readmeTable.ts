@@ -1,11 +1,16 @@
 import { Problem, Submission } from '../parser/types';
 import { getFileExtension, getLanguageDisplayName } from '../utils/languages';
 
+const PLATFORM_HOSTS: [pattern: RegExp, name: string][] = [
+  [/leetcode\.(com|cn)/i, 'LeetCode'],
+  [/codeforces\.(com|net)/i, 'Codeforces'],
+  [/codechef\.com/i, 'CodeChef'],
+  [/hackerrank\.com/i, 'HackerRank'],
+  [/geeksforgeeks\.org/i, 'GeeksforGeeks'],
+];
+
 export function getPlatformName(url: string): string {
-  const lowercase = (url || '').toLowerCase();
-  if (lowercase.includes('leetcode.com') || lowercase.includes('leetcode.cn')) return 'LeetCode';
-  if (lowercase.includes('hackerrank.com')) return 'HackerRank';
-  return 'LeetCode'; // default fallback
+  return PLATFORM_HOSTS.find(([pattern]) => pattern.test(url || ''))?.[1] || 'LeetCode';
 }
 
 /**
@@ -56,6 +61,10 @@ export function updateReadmeTable(
   if (!content.endsWith('\n')) {
     content += '\n';
   }
+
+  // A literal pipe would end the table cell
+  const title = problem.title.replace(/\|/g, '&#124;');
+  const platformCell = `${platform} #${problem.id}`;
 
   const tags = problem.tags && problem.tags.length > 0 ? problem.tags : ['General'];
 
@@ -113,7 +122,6 @@ export function updateReadmeTable(
     const sectionHeader = `## ${tag}`;
     const header = `| # | Problem | Platform | Language |`;
     const separator = `| :--- | :--- | :--- | :--- |`;
-    const targetPattern = `[${problem.title}]`;
 
     let section = sections.find(s => s.title.toLowerCase() === tag.toLowerCase());
 
@@ -123,7 +131,7 @@ export function updateReadmeTable(
         '',
         header,
         separator,
-        `| 1 | [${problem.title}](${problemUrl}) | ${platform} #${problem.id} | [${langDisplayName}](${solutionPath}) |`,
+        `| 1 | [${title}](${problemUrl}) | ${platformCell} | [${langDisplayName}](${solutionPath}) |`,
         ''
       ];
       section = {
@@ -150,7 +158,7 @@ export function updateReadmeTable(
       const newTable = [
         header,
         separator,
-        `| 1 | [${problem.title}](${problemUrl}) | ${platform} #${problem.id} | [${langDisplayName}](${solutionPath}) |`,
+        `| 1 | [${title}](${problemUrl}) | ${platformCell} | [${langDisplayName}](${solutionPath}) |`,
         ''
       ];
       section.lines.push(...newTable);
@@ -169,7 +177,11 @@ export function updateReadmeTable(
 
     for (let i = tableStartIndex + 2; i <= lastRowIndex; i++) {
       const line = section.lines[i];
-      if (line.includes(targetPattern)) {
+      // Titles repeat across platforms, so the link or the problem ID has to match as well.
+      // The platform name is ignored: older versions labelled every platform "LeetCode".
+      const isSameProblem = line.includes(`](${problemUrl})`)
+        || (line.includes(`[${title}](`) && line.includes(` #${problem.id} |`));
+      if (isSameProblem) {
         problemRowIndex = i;
       }
       const match = line.match(/^\|\s*(\d+)\s*\|/);
@@ -194,13 +206,14 @@ export function updateReadmeTable(
           const idx = existingLinks.findIndex(l => l.name.toLowerCase() === langDisplayName.toLowerCase());
           existingLinks[idx].href = solutionPath;
         }
+        parts[3] = ` ${platformCell} `;
         parts[4] = ` ${formatLanguageLinks(existingLinks)} `;
         section.lines[problemRowIndex] = parts.join('|');
       }
     } else {
       // Row doesn't exist, append new row to table
       const nextIndex = maxIndex + 1;
-      const newRow = `| ${nextIndex} | [${problem.title}](${problemUrl}) | ${platform} #${problem.id} | [${langDisplayName}](${solutionPath}) |`;
+      const newRow = `| ${nextIndex} | [${title}](${problemUrl}) | ${platformCell} | [${langDisplayName}](${solutionPath}) |`;
       section.lines.splice(lastRowIndex + 1, 0, newRow);
     }
   }

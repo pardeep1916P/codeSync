@@ -15,13 +15,12 @@
 import { htmlToMarkdown } from '../utils/html';
 import { logToBackground, warnToBackground } from '../utils/logger';
 import { LRUCache } from '../utils/lru';
-import { CodeforcesAdapter } from '../platforms/codeforces';
+import { CodeforcesWatcher } from './codeforces';
 import { CodeChefAdapter, parseCodeChefPageUrl } from '../platforms/codechef';
 import { HackerRankAdapter } from '../platforms/hackerrank';
 import { GeeksforGeeksAdapter } from '../platforms/geeksforgeeks';
 import { getPlatformForUrl } from '../platforms/registry';
 
-const codeforcesAdapter = new CodeforcesAdapter();
 const codeChefAdapter = new CodeChefAdapter();
 const hackerRankAdapter = new HackerRankAdapter();
 const gfgAdapter = new GeeksforGeeksAdapter();
@@ -73,7 +72,7 @@ function extractPageCode(): string {
     if (monacoLines.length > 0) {
       return Array.from(monacoLines).map(l => l.textContent || '').join('\n');
     }
-    // 2. Ace Editor (Codeforces / older CodeChef)
+    // 2. Ace Editor (older CodeChef)
     const aceContent = document.querySelector('.ace_content');
     if (aceContent) {
       const aceLines = aceContent.querySelectorAll('.ace_line');
@@ -280,77 +279,6 @@ async function handleAcceptedSubmission(data: SubmissionData, isHistoricalEvent 
     { action: 'ENQUEUE_SUBMISSION', payload: submission },
     (response) => {
       logToBackground('CodeSync:Content', 'Background responded to ENQUEUE_SUBMISSION:', response);
-    }
-  );
-}
-
-// ── Codeforces Submission Handler ──────────────────────────────────────────
-interface CodeforcesPayload {
-  submissionId: string;
-  contestId: string;
-  index: string;
-  problemName?: string;
-  lang?: string;
-  rating?: number | string;
-  timestamp?: number;
-}
-
-async function handleCodeforcesSubmission(data: CodeforcesPayload) {
-  if (isContextInvalidated()) return;
-  const rawSubId = data.submissionId || `${Date.now()}`;
-  const subId = `cf_${rawSubId}`;
-
-  logToBackground('CodeSync:Content', 'Handling Codeforces submission:', subId, data.contestId, data.index);
-
-  if (processedSubmissionIds.has(subId)) {
-    logToBackground('CodeSync:Content', 'Codeforces subId already processed:', subId);
-    return;
-  }
-  trackSubmissionId(subId);
-
-  const titleEl = document.querySelector('.problem-statement .header .title');
-  const domTitle = titleEl ? titleEl.textContent?.replace(/^[A-Z0-9]+\.\s*/, '').trim() : '';
-  const problemTitle = data.problemName || domTitle || `Problem ${data.contestId}${data.index}`;
-
-  const statementEl = document.querySelector('.problem-statement');
-  const description = statementEl
-    ? htmlToMarkdown(statementEl.innerHTML)
-    : `# ${problemTitle}\n\n[Codeforces Problem Link](https://codeforces.com/contest/${data.contestId}/problem/${data.index})`;
-
-  const tagElements = document.querySelectorAll('.tag-box');
-  const tags = tagElements.length > 0
-    ? Array.from(tagElements).map(el => el.textContent?.trim() || '').filter(Boolean)
-    : ['Codeforces'];
-
-  const difficulty = codeforcesAdapter.normalizeDifficulty(data.rating);
-  const code = extractPageCode() || `// Codeforces Submission #${rawSubId}\n// Problem: ${problemTitle}\n// Contest: ${data.contestId}\n`;
-  const lang = data.lang || 'cpp';
-  const timestamp = (data.timestamp || Math.floor(Date.now() / 1000)) * 1000;
-
-  const submission = {
-    id: subId,
-    platform: 'codeforces' as const,
-    problem: {
-      id: `${data.contestId}${data.index}`,
-      title: problemTitle,
-      slug: `codeforces-${data.contestId}-${data.index.toLowerCase()}`,
-      difficulty,
-      description,
-      tags,
-      url: `https://codeforces.com/contest/${data.contestId}/problem/${data.index}`,
-      platform: 'codeforces' as const,
-    },
-    language: lang,
-    code,
-    timestamp,
-    status: 'ACCEPTED' as const,
-  };
-
-  logToBackground('CodeSync:Content', 'Dispatching Codeforces ENQUEUE_SUBMISSION:', submission.id, problemTitle);
-  chrome.runtime.sendMessage(
-    { action: 'ENQUEUE_SUBMISSION', payload: submission },
-    (response) => {
-      logToBackground('CodeSync:Content', 'Background responded to Codeforces submission:', response);
     }
   );
 }
@@ -804,6 +732,11 @@ function initContentScript() {
     );
   }
 
+  const codeforcesWatcher = matchedPlatform?.id === 'codeforces'
+    ? new CodeforcesWatcher(isContextInvalidated)
+    : null;
+  codeforcesWatcher?.start();
+
   // Clean up legacy persistent processed IDs so historical sync is never blocked
   try {
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
@@ -884,8 +817,11 @@ function initContentScript() {
       }
     }
 
-    if (event.data?.type === 'CODESYNC_CODEFORCES_ACCEPTED' && event.data.payload) {
-      await handleCodeforcesSubmission(event.data.payload);
+    if (event.data?.type === 'CODESYNC_CODEFORCES_SOURCE' && event.data.payload) {
+      codeforcesWatcher?.handleViewedSource(
+        String(event.data.payload.submissionId || ''),
+        String(event.data.payload.source || '')
+      );
     }
 
     if (event.data?.type === 'CODESYNC_CODECHEF_ACCEPTED' && event.data.payload) {
@@ -961,24 +897,6 @@ function initContentScript() {
               timestamp: Math.floor(Date.now() / 1000),
               question: null,
             }, false);
-          }
-        }
-      }
-
-      // Codeforces DOM check fallback
-      if (hostname.includes('codeforces.')) {
-        const cfAccepted = document.querySelector('.verdict-accepted, span.verdict-accepted, .verdict-successful');
-        if (cfAccepted) {
-          logToBackground('CodeSync:Content', '[DIAG][Codeforces:DOM] Accepted verdict element found:', cfAccepted.textContent?.trim());
-          const contestMatch = window.location.pathname.match(/(?:contest|problemset\/problem)\/(\d+)\/([A-Z0-9]+)/i);
-          if (contestMatch) {
-            await handleCodeforcesSubmission({
-              submissionId: `dom_${Date.now()}`,
-              contestId: contestMatch[1],
-              index: contestMatch[2],
-            });
-          } else {
-            warnToBackground('CodeSync:Content', '[DIAG][Codeforces:DOM] URL did not match contest/problem regex:', window.location.pathname);
           }
         }
       }

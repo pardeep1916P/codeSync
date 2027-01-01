@@ -6,14 +6,14 @@ Use this matrix when fixing and verifying non-LeetCode platforms. Do not promote
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | Adapter registered in `registry.ts` | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `public/manifest.json` host + content matches | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `normalizeDifficulty()` implemented & called | ✅ | ⚠️ (verify) | ❌ (no arg passed) | ❌ | ❌ |
-| `fetch` interception (`response.clone()`) | ✅ | ⚠️ (unverified) | ⚠️ (unverified) | ❌ | ❌ |
-| `XMLHttpRequest` interception | ✅ | ⚠️ (minimal) | ❌ | ❌ | ❌ |
-| Real submitted code extracted (no stub) | ✅ | ❌ (DOM fallback/stub) | ❌ (DOM fallback/stub) | ❌ | ❌ |
-| Deterministic submission ID (dedup safe) | ✅ | ❌ (`dom_${Date.now()}`) | ⚠️ (verify) | ❌ | ❌ |
-| Historical guard (`syncHistoricalOnView`) | ✅ | ❌ | ❌ | ❌ | ❌ |
-| Problem metadata (title, slug, tags, desc) | ✅ | ⚠️ (DOM only) | ⚠️ (DOM only) | ❌ | ❌ |
-| Vitest unit tests passing | ✅ | ⚠️ (basic) | ⚠️ (basic) | ⚠️ (basic) | ⚠️ (basic) |
-| Live manual browser QA completed | ✅ (user baseline) | ❌ | ❌ | ❌ | ❌ |
+| `normalizeDifficulty()` implemented & called | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `fetch` interception (`response.clone()`) | ✅ | N/A (server-rendered) | ✅ | ✅ | ✅ |
+| `XMLHttpRequest` interception | ✅ | ✅ (source popup) | ✅ | ✅ | ✅ |
+| Real submitted code extracted (no stub) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Deterministic submission ID (dedup safe) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Historical guard (`syncHistoricalOnView`) | ✅ | ✅ | ✅ | ✅ | N/A (live capture only) |
+| Problem metadata (title, slug, tags, desc) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Vitest unit tests passing | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Live manual browser QA completed | ✅ (user baseline) | ❌ | ✅ (user) | ❌ | ✅ (user) |
 
 Legend: `✅` verified/present · `⚠️` partial/unverified · `❌` missing or broken

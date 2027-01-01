@@ -47,6 +47,10 @@ export function parseRepoCodesyncState(stats: Record<string, unknown> | null | u
   return null;
 }
 
+/**
+ * Preferences stored in the repository are only returned, never applied here. They belong to
+ * connecting or switching repositories; applying them on every read would undo local changes.
+ */
 async function fetchRepoSolvedCount(client: GitHubClient, repoFullName: string): Promise<RepoStatsResult> {
   try {
     const statsFile = await client.getFileContent(repoFullName, 'stats.json');
@@ -64,9 +68,6 @@ async function fetchRepoSolvedCount(client: GitHubClient, repoFullName: string):
         });
       }
       const repoSettings = parseRepoCodesyncState(stats);
-      if (repoSettings?.theme) {
-        await setLocalStorage({ themeId: repoSettings.theme });
-      }
       return { solved, settings: repoSettings || undefined, platforms };
     }
   } catch {
@@ -75,9 +76,20 @@ async function fetchRepoSolvedCount(client: GitHubClient, repoFullName: string):
   return { solved: 0, platforms: {} };
 }
 
+async function applyRepoSettings(repoSettings?: Partial<UserSettings>): Promise<Partial<UserSettings>> {
+  if (!repoSettings || Object.keys(repoSettings).length === 0) return {};
+  await storage.updateSettings(repoSettings);
+  if (repoSettings.theme) await setLocalStorage({ themeId: repoSettings.theme });
+  return repoSettings;
+}
+
+const SESSION_EXPIRED = 'Your GitHub session expired. Reconnect to resume syncing. Queued solutions are kept.';
+
 interface AppState extends UserSettings {
   isLoading: boolean;
   isSyncing: boolean;
+  /** GitHub profile, repositories or stats are being fetched while cached data is shown */
+  isLoadingGithub: boolean;
   user: GitHubUser | null;
   repositories: GitHubRepo[];
   error: string | null;
@@ -93,6 +105,7 @@ interface AppState extends UserSettings {
   login: (token: string) => Promise<void>;
   loginOAuth: () => Promise<void>;
   logout: () => Promise<void>;
+  expireSession: () => Promise<void>;
   selectRepo: (repoFullName: string) => Promise<void>;
   setSyncOnAccept: (value: boolean) => Promise<void>;
   setSyncHistoricalOnView: (value: boolean) => Promise<void>;
@@ -116,6 +129,7 @@ export const useStore = create<AppState>((set, get) => ({
   commitQueue: [],
   isLoading: true,
   isSyncing: false,
+  isLoadingGithub: false,
   user: null,
   repositories: [],
   error: null,
@@ -159,6 +173,7 @@ export const useStore = create<AppState>((set, get) => ({
         solvedCount: cachedSolvedCount,
         platformStats: cachedPlatformStats,
         isSyncing: cachedIsSyncing,
+        isLoadingGithub: Boolean(settings.githubToken),
         isLoading: false,
         error: null,
       });
@@ -173,13 +188,19 @@ export const useStore = create<AppState>((set, get) => ({
               console.log('[CodeSync:Store] storage.onChanged detected settings update');
               storage.getSettings().then((decryptedSettings) => {
                 console.log('[CodeSync:Store] Loaded decrypted settings. commitQueue length:', decryptedSettings.commitQueue?.length);
+                const signedInElsewhere = !get().githubToken && !get().isLoading && Boolean(decryptedSettings.githubToken);
                 set({
                   githubToken: decryptedSettings.githubToken,
                   githubUser: decryptedSettings.githubUser,
                   selectedRepo: decryptedSettings.selectedRepo,
                   syncOnAccept: decryptedSettings.syncOnAccept,
+                  syncHistoricalOnView: decryptedSettings.syncHistoricalOnView,
+                  desktopNotifications: decryptedSettings.desktopNotifications,
+                  folderLayout: decryptedSettings.folderLayout,
                   commitQueue: decryptedSettings.commitQueue || [],
                 });
+                // Connected from another extension page: this one still needs the profile and repositories
+                if (signedInElsewhere) void get().initialize();
               }).catch((err) => {
                 console.error('[CodeSync:Store] Error getting decrypted settings on change:', err);
               });
@@ -216,8 +237,16 @@ export const useStore = create<AppState>((set, get) => ({
           await setLocalStorage({ cached_user: user, cached_repos: repositories });
           set({ user, repositories, error: null });
 
-          if (settings.selectedRepo) {
-            const statsResult = await fetchRepoSolvedCount(client, settings.selectedRepo);
+          let selectedRepo = settings.selectedRepo;
+          if (settings.githubUser !== user.login) {
+            // Signed in from the background worker, possibly with a different account
+            if (settings.githubUser) selectedRepo = null;
+            await storage.updateSettings({ githubUser: user.login, selectedRepo });
+            set({ githubUser: user.login, selectedRepo });
+          }
+
+          if (selectedRepo) {
+            const statsResult = await fetchRepoSolvedCount(client, selectedRepo);
             if (statsResult.solved > 0) {
               set({
                 solvedCount: statsResult.solved,
@@ -228,11 +257,13 @@ export const useStore = create<AppState>((set, get) => ({
         } catch (err) {
           console.warn('[CodeSync:Store] Phase 2 GitHub API error:', err);
           if (isAuthError(err)) {
-            console.warn('[CodeSync:Store] Revoked/expired token detected, logging out');
-            await get().logout();
+            console.warn('[CodeSync:Store] Revoked/expired token detected');
+            await get().expireSession();
           } else {
             set({ error: (err as Error).message });
           }
+        } finally {
+          set({ isLoadingGithub: false });
         }
       }
     } catch (e) {
@@ -249,9 +280,12 @@ export const useStore = create<AppState>((set, get) => ({
         client.getRepositories(),
       ]);
 
+      const previousUser = (await storage.getSettings()).githubUser;
       await storage.updateSettings({
         githubToken: token,
         githubUser: user.login,
+        // A repository picked by another account may not be writable for this one
+        ...(previousUser && previousUser !== user.login ? { selectedRepo: null } : {}),
       });
 
       let solvedCount = 0;
@@ -262,10 +296,7 @@ export const useStore = create<AppState>((set, get) => ({
         const statsResult = await fetchRepoSolvedCount(client, settings.selectedRepo);
         solvedCount = statsResult.solved;
         platformStats = statsResult.platforms || (solvedCount > 0 ? { leetcode: solvedCount } : {});
-        repoSettings = statsResult.settings;
-        if (repoSettings && Object.keys(repoSettings).length > 0) {
-          await storage.updateSettings(repoSettings);
-        }
+        repoSettings = await applyRepoSettings(statsResult.settings);
       }
 
       await setLocalStorage({
@@ -278,6 +309,7 @@ export const useStore = create<AppState>((set, get) => ({
       set({
         githubToken: token,
         githubUser: user.login,
+        selectedRepo: settings.selectedRepo,
         user,
         repositories,
         solvedCount,
@@ -313,9 +345,27 @@ export const useStore = create<AppState>((set, get) => ({
     }
   },
 
+  /** Drops only the rejected token, so reconnecting continues where the user left off. */
+  expireSession: async () => {
+    await storage.updateSettings({ githubToken: null });
+    await setLocalStorage({ codesync_is_syncing: false });
+    set({ githubToken: null, isLoading: false, isLoadingGithub: false, isSyncing: false, error: SESSION_EXPIRED });
+  },
+
   logout: async () => {
+    const { commitQueue } = await storage.getSettings();
     await storage.clearSettings();
-    await removeLocalStorage(['cached_user', 'cached_repos', 'codesync_solved_count', 'codesync_platform_stats']);
+    await removeLocalStorage([
+      'cached_user',
+      'cached_repos',
+      'codesync_solved_count',
+      'codesync_platform_stats',
+      // Source code must not outlive the account it was captured for
+      'codesync_cf_captures',
+      'codesync_cf_deferred',
+      'codesync_cf_ledger',
+      ...commitQueue.map((id) => `sub_${id}`),
+    ]);
     await setLocalStorage({ codesync_is_syncing: false });
 
     set({
@@ -323,19 +373,24 @@ export const useStore = create<AppState>((set, get) => ({
       githubUser: null,
       selectedRepo: null,
       syncOnAccept: true,
+      syncHistoricalOnView: false,
+      desktopNotifications: false,
+      folderLayout: 'difficulty',
       commitQueue: [],
       user: null,
       repositories: [],
       solvedCount: 0,
       platformStats: {},
       isLoading: false,
+      isLoadingGithub: false,
       isSyncing: false,
+      error: null,
     });
   },
 
   selectRepo: async (repoFullName: string) => {
     await storage.updateSettings({ selectedRepo: repoFullName });
-    set({ selectedRepo: repoFullName, isLoading: true });
+    set({ selectedRepo: repoFullName, isLoadingGithub: true });
 
     let solvedCount = 0;
     let platformStats: Record<string, number> = {};
@@ -347,19 +402,16 @@ export const useStore = create<AppState>((set, get) => ({
         const statsResult = await fetchRepoSolvedCount(client, repoFullName);
         solvedCount = statsResult.solved;
         platformStats = statsResult.platforms || (solvedCount > 0 ? { leetcode: solvedCount } : {});
-        repoSettings = statsResult.settings;
-        if (repoSettings && Object.keys(repoSettings).length > 0) {
-          await storage.updateSettings(repoSettings);
-        }
+        repoSettings = await applyRepoSettings(statsResult.settings);
       } catch (e) {
         if (isAuthError(e)) {
-          await get().logout();
+          await get().expireSession();
           return;
         }
       }
     }
 
-    set({ solvedCount, platformStats, ...(repoSettings || {}), isLoading: false });
+    set({ solvedCount, platformStats, ...(repoSettings || {}), isLoadingGithub: false });
   },
 
   setSyncOnAccept: async (value: boolean) => {
@@ -435,16 +487,11 @@ export const useStore = create<AppState>((set, get) => ({
 
       let solved = get().solvedCount;
       let platformStats = get().platformStats;
-      let repoSettings: Partial<UserSettings> | undefined;
       const settings = await storage.getSettings();
       if (settings.selectedRepo) {
         const statsResult = await fetchRepoSolvedCount(client, settings.selectedRepo);
         solved = statsResult.solved;
         platformStats = statsResult.platforms || (solved > 0 ? { leetcode: solved } : {});
-        repoSettings = statsResult.settings;
-        if (repoSettings && Object.keys(repoSettings).length > 0) {
-          await storage.updateSettings(repoSettings);
-        }
       }
 
       set({
@@ -453,12 +500,11 @@ export const useStore = create<AppState>((set, get) => ({
         githubUser: user.login,
         solvedCount: solved,
         platformStats,
-        ...(repoSettings || {}),
         error: null
       });
     } catch (e) {
       if (isAuthError(e)) {
-        await get().logout();
+        await get().expireSession();
         throw new GitHubAuthError('Session expired. Please reconnect your account.');
       }
       set({ error: (e as Error).message });

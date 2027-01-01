@@ -1,6 +1,21 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'path';
+
+/**
+ * Chrome loads these as classic scripts, where an `import` is a syntax error. Rolldown adds
+ * one as soon as they share a module with another entry, so fail the build instead.
+ */
+const selfContainedScripts = (names: string[]): Plugin => ({
+  name: 'codesync:self-contained-scripts',
+  generateBundle(_, bundle) {
+    for (const file of Object.values(bundle)) {
+      if (file.type === 'chunk' && names.includes(file.fileName) && file.imports.length > 0) {
+        this.error(`${file.fileName} must not import other chunks: ${file.imports.join(', ')}`);
+      }
+    }
+  },
+});
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
@@ -8,7 +23,7 @@ export default defineConfig(({ mode }) => {
   const enableLogs = process.env.VITE_ENABLE_LOGS === 'true' || !isProd;
 
   return {
-    plugins: [react()],
+    plugins: [react(), selfContainedScripts(['content.js', 'interceptor.js'])],
     resolve: {
       alias: {
         '@': resolve(__dirname, './src'),

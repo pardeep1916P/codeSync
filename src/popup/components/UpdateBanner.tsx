@@ -37,15 +37,16 @@ export const UpdateBanner: React.FC<UpdateBannerProps> = ({ activeTheme, onShowT
           <span className="font-extrabold text-[10px] uppercase tracking-wider truncate" style={{ color: activeTheme.accent }}>
             Update Available (v{updateInfo.version})
           </span>
-          <span className="text-[9px] opacity-70 truncate">
+          <span className="text-[10px] opacity-80 truncate">
             A new version is ready to install.
           </span>
         </div>
       </div>
 
       <button
+        type="button"
         onClick={handleUpdate}
-        className="px-2.5 py-1.5 rounded-lg text-[9px] font-extrabold uppercase tracking-wider shrink-0 transition-transform active:scale-95 shadow"
+        className="px-2.5 py-1.5 rounded-lg text-[10px] font-extrabold uppercase tracking-wider shrink-0 transition-transform active:scale-95 shadow"
         style={{ 
           backgroundColor: activeTheme.accent, 
           color: activeTheme.bg 

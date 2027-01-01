@@ -126,7 +126,9 @@ export class GitHubClient {
       
       // Decode base64 content
       const cleanBase64 = response.content.replace(/\s/g, '');
-      const content = atob(cleanBase64);
+      // atob yields one character per byte; decode those bytes as UTF-8
+      const bytes = Uint8Array.from(atob(cleanBase64), (char) => char.charCodeAt(0));
+      const content = new TextDecoder().decode(bytes);
 
       return { content, sha: response.sha };
     } catch (e: unknown) {
@@ -209,7 +211,7 @@ export class GitHubClient {
         }
       `;
 
-      const data = await this.graphql<{
+      const fetchContext = (ref: string) => this.graphql<{
         repository: {
           defaultBranchRef?: {
             name: string;
@@ -224,15 +226,24 @@ export class GitHubClient {
       }>(query, {
         owner,
         name,
-        branchRef: `refs/heads/${branch}`,
-        readmeExpr: `${branch}:README.md`,
-        statsExpr: `${branch}:stats.json`,
+        branchRef: `refs/heads/${ref}`,
+        readmeExpr: `${ref}:README.md`,
+        statsExpr: `${ref}:stats.json`,
       });
+
+      let resolvedBranch = branch;
+      let data = await fetchContext(branch);
+      const defaultBranch = data?.repository?.defaultBranchRef?.name;
+      if (!data?.repository?.ref && defaultBranch && defaultBranch !== branch) {
+        // README and stats were looked up on a branch that does not exist. Treating them as
+        // missing would overwrite the real ones with empty files.
+        resolvedBranch = defaultBranch;
+        data = await fetchContext(defaultBranch);
+      }
 
       if (data?.repository) {
         const repo = data.repository;
         const targetRef = repo.ref || repo.defaultBranchRef;
-        const resolvedBranch = (repo.ref ? branch : repo.defaultBranchRef?.name) || branch;
         this.defaultBranchMap.set(repoFullName, resolvedBranch);
 
         if (targetRef?.target?.oid && targetRef.target.tree?.oid) {
@@ -261,7 +272,9 @@ export class GitHubClient {
       }
     }
 
-    const [readmeResult, statsResult] = await Promise.allSettled([
+    // A missing file resolves to null. Any other failure must abort the sync, because
+    // continuing without the current contents would overwrite them.
+    const [readme, stats] = await Promise.all([
       this.getFileContent(repoFullName, 'README.md', resolvedBranch),
       this.getFileContent(repoFullName, 'stats.json', resolvedBranch),
     ]);
@@ -287,8 +300,8 @@ export class GitHubClient {
       branch: resolvedBranch,
       latestCommitSha,
       baseTreeSha,
-      rootReadmeContent: readmeResult.status === 'fulfilled' && readmeResult.value ? readmeResult.value.content : null,
-      statsContent: statsResult.status === 'fulfilled' && statsResult.value ? statsResult.value.content : null,
+      rootReadmeContent: readme?.content ?? null,
+      statsContent: stats?.content ?? null,
     };
   }
 

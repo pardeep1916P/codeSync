@@ -6,8 +6,15 @@ import { updateReadmeTable, computeGitSha } from './readmeTable';
 import { getFileExtension } from '../utils/languages';
 import { getLocalStorage } from '../utils/chrome';
 
+export interface SyncResult {
+  success: boolean;
+  synced: number;
+  error?: string;
+}
+
 export class CommitQueue {
-  private isProcessing = false;
+  private activeRun: Promise<SyncResult> | null = null;
+  private rerunRequested = false;
   private enqueuePromise: Promise<void> = Promise.resolve();
 
   /**
@@ -16,8 +23,10 @@ export class CommitQueue {
    * Otherwise, the submission stays pending until manual sync or the periodic alarm.
    */
   async enqueue(submission: Submission): Promise<void> {
-    this.enqueuePromise = this.enqueuePromise.then(() => this.enqueueInternal(submission));
-    return this.enqueuePromise;
+    const result = this.enqueuePromise.then(() => this.enqueueInternal(submission));
+    // Keep the chain usable: one failed submission must not reject every later one
+    this.enqueuePromise = result.catch(() => {});
+    return result;
   }
 
   private async enqueueInternal(submission: Submission): Promise<void> {
@@ -89,12 +98,31 @@ export class CommitQueue {
    * Processes all pending submissions in the queue with ultra-fast batching.
    * Single problem or 10+ queued problems sync in a single atomic Git Tree commit.
    */
-  async processQueue(): Promise<void> {
-    if (this.isProcessing) {
-      console.log('[CodeSync:Queue] processQueue already in progress, skipping duplicate call');
-      return;
+  processQueue(): Promise<SyncResult> {
+    if (this.activeRun) {
+      console.log('[CodeSync:Queue] processQueue already in progress, scheduling another pass');
+      this.rerunRequested = true;
+      return this.activeRun;
     }
-    this.isProcessing = true;
+    this.activeRun = this.drainQueue().finally(() => {
+      this.activeRun = null;
+    });
+    return this.activeRun;
+  }
+
+  /** Repeats while submissions were added during a pass, so none has to wait for the alarm. */
+  private async drainQueue(): Promise<SyncResult> {
+    let synced = 0;
+    let result: SyncResult;
+    do {
+      this.rerunRequested = false;
+      result = await this.syncPending();
+      synced += result.synced;
+    } while (result.success && this.rerunRequested);
+    return { ...result, synced };
+  }
+
+  private async syncPending(): Promise<SyncResult> {
     console.log('[CodeSync:Queue] processQueue started');
 
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
@@ -105,7 +133,11 @@ export class CommitQueue {
       const settings = await storage.getSettings();
       if (!settings.githubToken || !settings.selectedRepo) {
         console.warn('[CodeSync:Queue] Cannot process queue: missing token or repo');
-        return;
+        return {
+          success: false,
+          synced: 0,
+          error: settings.githubToken ? 'Select a target repository first' : 'Connect your GitHub account first',
+        };
       }
 
       const client = new GitHubClient(settings.githubToken);
@@ -114,7 +146,7 @@ export class CommitQueue {
       console.log('[CodeSync:Queue] Pending IDs to commit:', pendingIds);
       if (pendingIds.length === 0) {
         console.log('[CodeSync:Queue] No pending IDs in queue to commit');
-        return;
+        return { success: true, synced: 0 };
       }
 
       // 1. Fetch entire repository sync context in ONE batched request (via GraphQL or parallel REST)
@@ -159,7 +191,7 @@ export class CommitQueue {
 
       if (validSubmissions.length === 0) {
         console.log('[CodeSync:Queue] No valid submissions to commit');
-        return;
+        return { success: true, synced: 0 };
       }
 
       validSubmissions.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
@@ -304,10 +336,12 @@ export class CommitQueue {
         problemTitles.length === 1 ? problemTitles[0] : `${problemTitles.length} problems`,
         true
       );
+      return { success: true, synced: processedIds.length };
     } catch (error) {
-      this.notifySyncResult('Queue', false, (error as Error).message);
+      const message = (error as Error).message;
+      this.notifySyncResult('Queue', false, message);
+      return { success: false, synced: 0, error: message };
     } finally {
-      this.isProcessing = false;
       if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
         await chrome.storage.local.set({ codesync_is_syncing: false });
       }

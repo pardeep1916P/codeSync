@@ -4,22 +4,31 @@ export interface ReleaseHighlight {
   description: string;
 }
 
+/** Shown when a release ships without its own notes. */
+export const DEFAULT_NOTES: ReleaseHighlight[] = [
+  {
+    tag: 'RELEASE',
+    title: 'Fixes and Improvements',
+    description: 'CodeSync was updated. See the GitHub releases page for the full list of changes.',
+  },
+];
+
 export const RELEASE_NOTES: Record<string, ReleaseHighlight[]> = {
   '1.3.0': [
     {
       tag: 'PLATFORMS',
-      title: 'Multi-Platform Sync Expansion',
-      description: 'Live submission detection for Codeforces and CodeChef with automated rating and difficulty normalization.',
+      title: 'Five Platforms',
+      description: 'Accepted solutions now sync from LeetCode, Codeforces, CodeChef, HackerRank and GeeksforGeeks.',
     },
     {
-      tag: 'METRICS',
-      title: 'Unified Stats Aggregator',
-      description: 'Integrated multi-platform statistics breakdown tracking solved problems across all supported competitive coding sites.',
+      tag: 'CODEFORCES',
+      title: 'Contest-Safe Sync',
+      description: 'Solutions from a running contest are held back and sync once the contest has finished.',
     },
     {
-      tag: 'PERMISSIONS',
-      title: 'Expanded Platform Access',
-      description: 'Added secure host permissions and content script bridges for HackerRank, GeeksforGeeks, and Codeforces.',
+      tag: 'DASHBOARD',
+      title: 'Clearer Popup and Settings',
+      description: 'Repository search, a theme picker in Settings, full keyboard support and per-platform solved counts.',
     },
   ],
   '1.2.2': [

@@ -124,4 +124,32 @@ describe('updateReadmeTable with topic categorization and Git SHA calculation', 
     const difficultyResult = updateReadmeTable(null, mockProblem, mockSubmission, 'chaitanya-pvt/dummy', 'leetcode/Easy/two-sum');
     expect(difficultyResult).toContain('[C++](./leetcode/Easy/two-sum/two-sum.cpp)');
   });
+
+  it('labels each platform and keeps equally named problems apart', () => {
+    const codeforces: Problem = {
+      ...mockProblem,
+      id: '4A',
+      slug: 'codeforces-4-a',
+      tags: ['Array'],
+      url: 'https://codeforces.com/contest/4/problem/A',
+    };
+    const first = updateReadmeTable(null, { ...mockProblem, tags: ['Array'] }, mockSubmission);
+    const result = updateReadmeTable(first, codeforces, { ...mockSubmission, problem: codeforces });
+    expect(result).toContain('| LeetCode #1 | [C++](./two-sum/two-sum.cpp) |');
+    expect(result).toContain('| 2 | [Two Sum](https://codeforces.com/contest/4/problem/A) | Codeforces #4A | [C++](./codeforces-4-a/codeforces-4-a.cpp) |');
+  });
+
+  it('corrects rows that older versions labelled "LeetCode"', () => {
+    const problem: Problem = { ...mockProblem, id: 'FLOW001', tags: ['CodeChef'], url: 'https://www.codechef.com/problems/FLOW001' };
+    const old = updateReadmeTable(null, problem, mockSubmission).replace('CodeChef #FLOW001', 'LeetCode #FLOW001');
+    const result = updateReadmeTable(old, problem, { ...mockSubmission, language: 'java' });
+    expect(result).toContain('| CodeChef #FLOW001 | [C++]');
+    expect(result).not.toContain('LeetCode #FLOW001');
+    expect(result.match(/FLOW001 \|/g)).toHaveLength(1);
+  });
+
+  it('escapes pipes in titles', () => {
+    const problem: Problem = { ...mockProblem, title: 'A | B' };
+    expect(updateReadmeTable(null, problem, mockSubmission)).toContain('[A &#124; B](');
+  });
 });

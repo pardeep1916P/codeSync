@@ -43,6 +43,12 @@ const DISPLAY_LANGUAGES: Record<string, string> = {
   postgresql: 'PostgreSQL',
   oracle: 'Oracle',
   r: 'R',
+  haskell: 'Haskell',
+  ocaml: 'OCaml',
+  perl: 'Perl',
+  pascal: 'Pascal',
+  fsharp: 'F#',
+  d: 'D',
   bash: 'Bash',
   sh: 'Bash',
 };
@@ -82,6 +88,12 @@ export function getFileExtension(language: string): string {
   if (lang.includes('sql') || lang.includes('mysql') || lang.includes('postgresql') || lang.includes('oracle')) return 'sql';
   if (lang === 'r') return 'r';
   if (lang.includes('bash') || lang === 'sh') return 'sh';
+  if (lang === 'haskell') return 'hs';
+  if (lang === 'ocaml') return 'ml';
+  if (lang === 'perl') return 'pl';
+  if (lang === 'pascal') return 'pas';
+  if (lang === 'fsharp') return 'fs';
+  if (lang === 'd') return 'd';
   return 'txt';
 }
 
