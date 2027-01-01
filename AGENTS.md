@@ -1,6 +1,6 @@
 # CodeSync — Agent Rules & Engineering Standards
 
-Welcome to **CodeSync** (`codesync@1.2.1`). This document is the authoritative project constitution for AI coding agents and human engineers. It establishes architectural invariants, technology stack boundaries, coding standards, and development workflows.
+Welcome to **CodeSync** (`codesync@1.3.0`). This document is the authoritative project constitution for AI coding agents and human engineers. It establishes architectural invariants, technology stack boundaries, coding standards, and development workflows.
 
 ---
 
@@ -52,7 +52,7 @@ Whenever proposing, generating, or modifying code in this repository, you **MUST
 5. **Decoupled Architecture Layers**:
    - Keep GitHub REST/GraphQL logic (`src/github/`) completely isolated from platform parsers (`src/parser/`, `src/platforms/`) and UI components (`src/popup/`, `src/options/`).
 6. **Zero Console Noise in Production**:
-   - Production builds automatically strip `console.log` via Vite `esbuild.drop`. Diagnostic logs must use `logToBackground` (`src/utils/logger.ts`) and `action: 'LOG'` messaging. Never circumvent build-time log stripping.
+   - Production builds gate diagnostic logs via `isLoggingEnabled()` / `devLog` / `devWarn` (`src/utils/logger.ts`) and `import.meta.env.PROD` (overridable with `VITE_ENABLE_LOGS=true`), avoiding reliance on deprecated Vite 8 `esbuild.drop`. Diagnostic logs from content scripts should use `logToBackground` and `action: 'LOG'` messaging.
 7. **Authentic Historical Timestamps**:
    - For all commits (live or historical), both `author.date` and `committer.date` MUST be explicitly set to the ISO 8601 timestamp (`new Date(submission.timestamp).toISOString()`) to accurately reflect on the user's GitHub contribution graph.
 
@@ -97,7 +97,7 @@ codeSync/
     ├── readme/          # Markdown problem solution template generator
     ├── storage/         # Typed chrome.storage wrapper with AES-GCM token encryption
     ├── store/           # Zustand reactive state store with cross-context sync
-    ├── styles/          # Tailwind styles, 15+ CSS theme definitions
+    ├── styles/          # Tailwind styles, 40 CSS theme definitions
     └── utils/           # Web Crypto, HTML sanitizer, LRU cache, logger, languages
 ```
 
