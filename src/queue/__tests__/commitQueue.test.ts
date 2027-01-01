@@ -113,3 +113,42 @@ describe('CommitQueue', () => {
     expect(pendingIds()).toEqual([]);
   });
 });
+
+describe('solved counts', () => {
+  // Same problem name and language. Only LeetCode slugs have no platform prefix.
+  const twoSum = (platform: 'leetcode' | 'geeksforgeeks'): Submission => {
+    const base = submission(platform === 'leetcode' ? 'two-sum' : `${platform}-two-sum`);
+    return { ...base, id: `${platform}_1`, platform, problem: { ...base.problem, title: 'Two Sum', platform } };
+  };
+  const committedStats = () => {
+    const files = vi.mocked(GitHubClient.prototype.createCommit).mock.lastCall![1].files;
+    return JSON.parse(files.find((file) => file.path === 'stats.json')!.content);
+  };
+  const withStats = (stats: unknown) => vi.mocked(GitHubClient.prototype.fetchSyncContext).mockResolvedValue({
+    branch: 'main', latestCommitSha: 'c0', baseTreeSha: 't0', rootReadmeContent: null, statsContent: JSON.stringify(stats),
+  });
+
+  it('keeps and counts a same-named problem on each platform', async () => {
+    (store.settings as { syncOnAccept: boolean }).syncOnAccept = false;
+    const queue = new CommitQueue();
+    await queue.enqueue(twoSum('leetcode'));
+    await queue.enqueue(twoSum('geeksforgeeks'));
+    expect(pendingIds()).toEqual(['leetcode_1', 'geeksforgeeks_1']);
+
+    await queue.processQueue();
+    expect(committedStats()).toMatchObject({ solved: 2, platforms: { leetcode: 1, geeksforgeeks: 1 } });
+    expect(store.codesync_solved_count).toBe(2);
+  });
+
+  it('does not count a problem again when it is solved again', async () => {
+    withStats({ shas: { 'two-sum': {} }, solved: 1, platforms: { leetcode: 1 } });
+    await new CommitQueue().enqueue({ ...twoSum('leetcode'), language: 'python3' });
+    expect(committedStats()).toMatchObject({ solved: 1, platforms: { leetcode: 1 } });
+  });
+
+  it('attributes problems from before the platform breakdown to LeetCode', async () => {
+    withStats({ shas: { 'two-sum': {}, 'add-two-numbers': {} }, solved: 2 });
+    await new CommitQueue().enqueue(twoSum('geeksforgeeks'));
+    expect(committedStats()).toMatchObject({ solved: 3, platforms: { leetcode: 2, geeksforgeeks: 1 } });
+  });
+});

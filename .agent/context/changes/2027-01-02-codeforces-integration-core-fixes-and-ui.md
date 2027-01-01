@@ -55,4 +55,4 @@
 ## Remaining work
 
 - Codeforces (`T-02`) and HackerRank (`T-04`) live QA with signed-in accounts; see `NEXT_STEPS.md`.
-- `stats.json` counts the same slug on two platforms once (see `KNOWN_ISSUES.md`).
+- ~~`stats.json` counts the same slug on two platforms once.~~ Correction: wrong, see [`2027-01-02-solved-count-investigation.md`](2027-01-02-solved-count-investigation.md).

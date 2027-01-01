@@ -13,7 +13,7 @@
 7. **GeeksforGeeks live capture — RESOLVED & VERIFIED** — live submission capture via `practiceapiorigin.geeksforgeeks.org/api/latest/problems/{slug}/submit/compile` and `/submission/submit/result` confirmed working end-to-end by user on `fix/platform-integrations`.
 8. **NeetCode exists only in `PlatformId` union** — no adapter, registry entry, manifest match, or interceptor exists.
 9. **Codeforces live capture — RESOLVED & VERIFIED** — user confirmed an accepted submission syncs end-to-end. Contest hold-back, History Sync and rejected verdicts are covered by unit tests only.
-10. **`stats.json` keys solved problems by slug only** — the same slug on two platforms (e.g. `two-sum` on LeetCode and GeeksforGeeks) counts once. Changing it needs a migration of existing repositories.
+10. **Same-named problems on two platforms — NOT AN ISSUE** — an earlier entry claimed they count once. They do not clash: every non-LeetCode slug has a platform prefix (`geeksforgeeks-two-sum`). See [`changes/2027-01-02-solved-count-investigation.md`](changes/2027-01-02-solved-count-investigation.md).
 
 ## Non-code documentation / housekeeping issues
 
