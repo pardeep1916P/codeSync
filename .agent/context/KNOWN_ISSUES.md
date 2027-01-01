@@ -1,0 +1,21 @@
+# Known Issues
+
+- **Last updated:** 2027-01-01
+
+## Verified platform integration issues (from static audit of `src/content/` & `src/platforms/`)
+
+1. **CodeChef difficulty always defaults to `'Medium'`** — `src/content/index.ts` calls `codeChefAdapter.normalizeDifficulty()` with no argument (`line 368`).
+2. **Codeforces DOM fallback generates non-deterministic IDs** — `src/content/index.ts` passes `submissionId: \`dom_${Date.now()}\`` every 5 seconds while `.verdict-accepted` is visible, risking duplicate enqueues.
+3. **Codeforces & CodeChef write placeholder comments when code scraping fails** — both fall back to `extractPageCode()` DOM selectors and emit `// Codeforces Submission #...` or `// CodeChef Submission #...` stubs instead of fetching real submitted source.
+4. **CodeChef lacks XHR interception & DOM fallback** — `src/content/interceptor.ts` only checks `fetch` for CodeChef; `src/content/index.ts` has no CodeChef DOM fallback.
+5. **Codeforces & CodeChef lack historical submission guards** — neither checks `syncHistoricalOnView` for submissions older than 5 minutes.
+6. **HackerRank has zero live capture logic** — `HackerRankAdapter` only implements `matchesUrl`/`getFileExtension`; zero hooks in `src/content/interceptor.ts` or `src/content/index.ts`.
+7. **GeeksforGeeks has zero live capture logic** — `GeeksforGeeksAdapter` only implements `matchesUrl`/`getFileExtension` (with minimal language map); zero hooks in `src/content/interceptor.ts` or `src/content/index.ts`.
+8. **NeetCode exists only in `PlatformId` union** — no adapter, registry entry, manifest match, or interceptor exists.
+
+## Non-code documentation / housekeeping issues
+
+9. **`document.md` previously contained a hardcoded `file:///c:/Users/...` local link** — fixed in this restructure.
+10. **`AGENTS.md` previously listed version `1.2.1`** instead of `1.3.0` — fixed in this restructure.
+11. **`SECURITY.md` contains unedited GitHub template placeholder text** (versions `5.1.x` / `4.0.x`) — tracked as low-priority task `T-06`.
+12. **`python3` alias is missing on Windows host** — only `python` (`Python 3.11.0`) is installed locally; CI uses `python3` on Ubuntu.

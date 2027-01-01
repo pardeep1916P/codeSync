@@ -1,0 +1,21 @@
+name: Validate project context
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate context and changed files
+        run: python3 scripts/context/validate_context.py --base "${{ github.event.pull_request.base.sha }}"

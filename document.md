@@ -73,7 +73,7 @@ CodeSync implements a zero-client-secret pattern combined with a universal multi
 - **Universal Multi-Browser OAuth Proxy**: A dedicated serverless worker (`codesync-oauth`) deployed on Cloudflare's global edge network safely handles OAuth callbacks (`/callback`). It acts as a static bridge between GitHub OAuth and dynamic browser extension IDs (Google Chrome, Microsoft Edge, Brave, Arc, Vivaldi, and local development builds) by forwarding tokens back to the originating browser context via state parameters.
 
 ### At-Rest Credential Encryption
-- All Personal Access Tokens and OAuth access tokens stored in `chrome.storage.local` are encrypted at rest using **AES-GCM (256-bit)** with key derivation via the **Web Crypto API (`crypto.subtle`)** in [`src/utils/crypto.ts`](file:///c:/Users/CharanChaitanyaDevan/Downloads/temp/codeSync/src/utils/crypto.ts).
+- All Personal Access Tokens and OAuth access tokens stored in `chrome.storage.local` are encrypted at rest using **AES-GCM (256-bit)** with key derivation via the **Web Crypto API (`crypto.subtle`)** in [`src/utils/crypto.ts`](src/utils/crypto.ts).
 
 ---
 
@@ -136,12 +136,15 @@ flowchart TD
 ## 📂 Project Structure
 
 ```
-├── .github/
-│   └── workflows/          # GitHub Actions CI/CD workflows (Build, Test, Store Deployments)
-├── context/                # Project phases, technical decisions & architecture memory
-├── docs/                   # Project documentation & promotional media assets
-├── openspec/               # Spec-Driven Development specifications & requirements
+├── .agent/                 # Agent ecosystem (instructions, skills, workflows, verification, context)
+├── .github/                # CI/CD workflows (release.yml, validate-context.yml), Copilot instructions, PR template
+├── docs/                   # Project documentation, GitHub Pages showcase & promotional media assets
+├── openspec/               # Spec-Driven Development specifications & delta proposals
 ├── public/                 # Manifest configuration and production icons
+├── requirements/           # Canonical product requirements & platform specs
+├── scripts/
+│   ├── context/            # Context validator (validate_context.py)
+│   └── generate_docs_landing.js
 ├── src/
 │   ├── background/         # Service worker managing update alarms, queues, and messaging
 │   ├── components/         # Common reusable UI components (Button, etc.)
