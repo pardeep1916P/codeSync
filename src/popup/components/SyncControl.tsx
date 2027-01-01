@@ -3,11 +3,14 @@ import { Theme, statusColor } from '../../styles/themes';
 import { Button } from '../../components/Button';
 import { ChevronIcon, CloseIcon, SpinnerIcon } from '../../components/Icons';
 import { usePopover } from '../../components/hooks';
+import { heldLabel } from '../../components/messages';
 
-interface PendingSubmission {
+export interface PendingSubmission {
   id: string;
   title: string;
   lang: string;
+  /** End of the contest it waits for, `null` when that is unknown, absent when it can sync */
+  heldUntil?: number | null;
 }
 
 interface SyncControlProps {
@@ -16,6 +19,8 @@ interface SyncControlProps {
   selectedRepo: string | null;
   isSyncing: boolean;
   pendingCount: number;
+  /** How many of them wait for a contest to end */
+  heldCount: number;
   pendingSubmissions: PendingSubmission[];
   onManualSync: () => void;
   onRequestClearQueue: () => void;
@@ -44,6 +49,7 @@ export const SyncControl: React.FC<SyncControlProps> = ({
   selectedRepo,
   isSyncing,
   pendingCount,
+  heldCount,
   pendingSubmissions,
   onManualSync,
   onRequestClearQueue,
@@ -52,7 +58,7 @@ export const SyncControl: React.FC<SyncControlProps> = ({
 }) => {
   const { ref, isOpen, toggle } = usePopover();
   const hasPending = pendingCount > 0;
-  const canSync = Boolean(selectedRepo) && hasPending && !isSyncing;
+  const canSync = Boolean(selectedRepo) && pendingCount > heldCount && !isSyncing;
 
   return (
     <div
@@ -95,7 +101,7 @@ export const SyncControl: React.FC<SyncControlProps> = ({
         <Button
           onClick={onManualSync}
           disabled={!canSync}
-          title={!selectedRepo ? 'Choose a repository first' : !hasPending ? 'Nothing to sync' : undefined}
+          title={!selectedRepo ? 'Choose a repository first' : !hasPending ? 'Nothing to sync' : pendingCount === heldCount ? 'Held until the contest ends' : undefined}
           className="flex-1 py-2.5 text-xs font-bold tracking-wider uppercase border gap-2"
           style={{
             backgroundColor: canSync ? activeTheme.accent : activeTheme.cardBg,
@@ -157,7 +163,7 @@ export const SyncControl: React.FC<SyncControlProps> = ({
               className="h-1.5 w-1.5 rounded-full"
               style={{ backgroundColor: hasPending ? statusColor(activeTheme, 'paused') : statusColor(activeTheme, 'active') }}
             ></span>
-            <span>{pendingCount} PENDING</span>
+            <span>{pendingCount} PENDING{heldCount > 0 && ` · ${heldCount} HELD`}</span>
           </span>
           {hasPending && <ChevronIcon isOpen={isOpen} />}
         </button>
@@ -175,8 +181,15 @@ export const SyncControl: React.FC<SyncControlProps> = ({
                 className="flex items-center justify-between gap-2 text-[11px] py-1.5 px-2.5 border rounded-xl shrink-0"
                 style={{ backgroundColor: activeTheme.inputBg, borderColor: activeTheme.border }}
               >
-                <span className="truncate" title={sub.title} style={{ color: activeTheme.textHighlight }}>
-                  {sub.title}
+                <span className="min-w-0 flex flex-col">
+                  <span className="truncate" title={sub.title} style={{ color: activeTheme.textHighlight }}>
+                    {sub.title}
+                  </span>
+                  {sub.heldUntil !== undefined && (
+                    <span className="text-[10px]" title="Solutions are not published while the contest is running" style={{ color: statusColor(activeTheme, 'paused') }}>
+                      {heldLabel(sub.heldUntil)}
+                    </span>
+                  )}
                 </span>
                 <span className="flex items-center gap-1.5 shrink-0">
                   {sub.lang && <span className="text-[10px] opacity-75">{sub.lang}</span>}

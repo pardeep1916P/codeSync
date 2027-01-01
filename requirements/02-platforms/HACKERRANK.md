@@ -24,3 +24,4 @@
 4. Take title, statement, tags and difficulty from the challenge endpoint.
 5. Use `hr_<submissionId>` as the submission ID and `hackerrank-<slug>` as the problem slug.
 6. Submissions older than 5 minutes need `syncHistoricalOnView`.
+7. **Contest hold-back:** pass the contest and its end time to the queue, which syncs the solution only after the contest has ended. The page looks up the end time, because HackerRank may refuse requests from the background worker. `master` and contests without an end are practice areas.

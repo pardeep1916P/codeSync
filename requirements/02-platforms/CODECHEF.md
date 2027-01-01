@@ -22,3 +22,7 @@
 4. No DOM fallback detection exists in `src/content/index.ts` for CodeChef.
 5. No historical submission timestamp guard (`syncHistoricalOnView`).
 6. No real verification against live CodeChef problem/submit/status JSON payloads (including practice vs. contest URLs and `/submit` polling).
+
+## Contest hold-back
+
+The submission carries its contest code, taken from the request or from the page address. The queue looks up the contest and syncs the solution only after it has ended. Courses are contests that last for years in the CodeChef API; anything longer than a year counts as practice.

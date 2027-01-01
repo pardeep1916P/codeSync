@@ -11,6 +11,13 @@ export interface Problem {
   platform?: string;
 }
 
+export interface ContestInfo {
+  code: string;
+  /** Local times in ms, when the page could look them up. `endsAt` is 0 when nothing ends. */
+  startsAt?: number;
+  endsAt?: number;
+}
+
 export interface Submission {
   id: string;
   problem: Problem;
@@ -19,6 +26,8 @@ export interface Submission {
   timestamp: number;
   status: 'ACCEPTED' | 'FAILED' | 'PENDING';
   platform?: string;
+  /** Contest it was submitted to. The queue holds it back while that contest is running. */
+  contest?: ContestInfo;
 }
 
 export interface PlatformAdapter {

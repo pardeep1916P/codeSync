@@ -1,0 +1,97 @@
+// @vitest-environment happy-dom
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Submission } from '../../parser/types';
+
+let sent: Submission[];
+let nextId = 1;
+
+const visit = (url: string) =>
+  (window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM.setURL(url);
+
+async function capture(type: string, payload: Record<string, unknown>): Promise<Submission | undefined> {
+  sent = [];
+  window.dispatchEvent(new MessageEvent('message', {
+    data: { type, isHistorical: false, payload: { submissionId: String(nextId++), code: 'x = 1', lang: 'python3', ...payload } },
+    source: window as unknown as MessageEventSource,
+    origin: window.location.origin,
+  }));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  return sent[0];
+}
+
+beforeAll(async () => {
+  vi.stubGlobal('chrome', {
+    runtime: {
+      id: 'x',
+      getManifest: () => ({ version: '1.3.0' }),
+      onMessage: { addListener: () => {} },
+      sendMessage: (message: { action: string; payload: Submission }, done?: (r: unknown) => void) => {
+        if (message.action === 'ENQUEUE_SUBMISSION') sent.push(message.payload);
+        done?.({ success: true });
+        return Promise.resolve();
+      },
+    },
+    storage: { local: { get: async () => ({}), set: async () => {} }, onChanged: { addListener: () => {} } },
+  });
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404 })));
+  visit('https://www.codechef.com/');
+  await import('../index');
+});
+
+beforeEach(() => {
+  sent = [];
+});
+
+afterAll(() => vi.unstubAllGlobals());
+
+describe('CodeChef', () => {
+  const accepted = (contestCode: string) => capture('CODESYNC_CODECHEF_ACCEPTED', { problemCode: 'ABC', contestCode });
+
+  it('passes on the contest named by the request', async () => {
+    visit('https://www.codechef.com/problems/ABC');
+    expect((await accepted('START272A'))?.contest).toEqual({ code: 'START272A' });
+  });
+
+  it('uses the contest of the page when the interceptor only knows PRACTICE', async () => {
+    visit('https://www.codechef.com/START272B/problems/ABC');
+    expect((await accepted('PRACTICE'))?.contest).toEqual({ code: 'START272B' });
+  });
+
+  it('does not invent a contest for practice problems', async () => {
+    visit('https://www.codechef.com/problems/ABC');
+    const submission = await accepted('PRACTICE');
+    expect(submission?.id).toMatch(/^cc_/);
+    expect(submission).not.toHaveProperty('contest');
+  });
+});
+
+describe('HackerRank', () => {
+  const accepted = (contest: string) =>
+    capture('CODESYNC_HACKERRANK_ACCEPTED', { contest, slug: 'solve-me-first', status: 'Accepted' });
+
+  const contest = (model: unknown) => vi.mocked(fetch).mockImplementation(async (url) =>
+    String(url).endsWith('/rest/contests/w39') ? new Response(JSON.stringify({ model })) : new Response('{}', { status: 404 }));
+
+  it('passes on the contest and its end, measured by the clock of the server', async () => {
+    visit('https://www.hackerrank.com/contests/w39/challenges/solve-me-first/problem');
+    contest({ ended: false, epoch_starttime: 1000, epoch_endtime: 8200, current_server_time: 4600 });
+    const info = (await accepted('w39'))?.contest;
+    expect(info?.code).toBe('w39');
+    expect(Math.abs(info!.endsAt! - (Date.now() + 3_600_000))).toBeLessThan(5000);
+    expect(info!.endsAt! - info!.startsAt!).toBe(7_200_000);
+  });
+
+  it('reports contests that are over, and leaves the end open when it is unknown', async () => {
+    contest({ ended: true, epoch_starttime: 1000, epoch_endtime: 8200, current_server_time: 9000 });
+    expect((await accepted('w39'))?.contest).toEqual({ code: 'w39', endsAt: 0 });
+    vi.mocked(fetch).mockImplementation(async () => new Response('Access Denied', { status: 403 }));
+    expect((await accepted('w39'))?.contest).toEqual({ code: 'w39' });
+  });
+
+  it('does not treat the practice area as a contest', async () => {
+    visit('https://www.hackerrank.com/challenges/solve-me-first/problem');
+    const submission = await accepted('master');
+    expect(submission?.id).toMatch(/^hr_/);
+    expect(submission).not.toHaveProperty('contest');
+  });
+});

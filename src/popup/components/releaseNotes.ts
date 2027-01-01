@@ -21,9 +21,9 @@ export const RELEASE_NOTES: Record<string, ReleaseHighlight[]> = {
       description: 'Accepted solutions now sync from LeetCode, Codeforces, CodeChef, HackerRank and GeeksforGeeks.',
     },
     {
-      tag: 'CODEFORCES',
+      tag: 'CONTESTS',
       title: 'Contest-Safe Sync',
-      description: 'Solutions from a running contest are held back and sync once the contest has finished.',
+      description: 'Solutions to a running Codeforces, CodeChef or HackerRank contest sync once it has finished.',
     },
     {
       tag: 'DASHBOARD',

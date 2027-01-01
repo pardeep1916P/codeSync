@@ -73,7 +73,7 @@ export function useTheme(): { theme: Theme; themeId: string; setThemeId: (id: st
 
 interface SyncMessage {
   action: string;
-  payload?: { problemTitle?: string; error?: string; queueLength?: number };
+  payload?: { problemTitle?: string; error?: string; queueLength?: number; held?: boolean };
 }
 
 /** Counts and queue contents arrive through chrome.storage; these messages only drive toasts. */
@@ -87,7 +87,9 @@ export function useSyncToasts(showToast: ShowToast) {
       } else if (action === 'SYNC_FAILED') {
         showToast(`Sync failed for "${payload?.problemTitle}": ${payload?.error}`, 'error');
       } else if (action === 'SUBMISSION_QUEUED') {
-        showToast(`"${payload?.problemTitle}" queued (${payload?.queueLength} pending)`, 'success');
+        showToast(payload?.held
+          ? `"${payload.problemTitle}" will sync after the contest has ended.`
+          : `"${payload?.problemTitle}" queued (${payload?.queueLength} pending)`, 'success');
       }
     };
     chrome.runtime.onMessage.addListener(onMessage);

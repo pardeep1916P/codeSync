@@ -6,7 +6,7 @@ export interface CodeChefPageUrlParts {
 }
 
 const CC_COURSE_REGEX = /\/practice\/course\/[^/?#]+\/([^/?#]+)\/problems\/([^/?#]+)/i;
-const CC_CONTEST_PROBLEM_REGEX = /\/([A-Z0-9_]+)\/problems\/([A-Z0-9_]+)/i;
+const CC_CONTEST_PROBLEM_REGEX = /\/([A-Z0-9_]+)\/(?:problems|submit)\/([A-Z0-9_]+)/i;
 const CC_PROBLEM_OR_SUBMIT_REGEX = /\/(?:problems|submit)\/([A-Z0-9_]+)/i;
 
 export function parseCodeChefPageUrl(url: string): CodeChefPageUrlParts | null {

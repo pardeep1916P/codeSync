@@ -12,6 +12,7 @@
 | Platform adapters | `src/platforms/` | `PlatformAdapter` contract (`types.ts`), lookup registry (`registry.ts`), and per-platform adapters (`leetcode`, `codeforces`, `hackerrank`, `geeksforgeeks`, `codechef`) |
 | Parsers | `src/parser/` | Pure normalization helpers for descriptions and metadata (currently `leetcode.ts` + tests) |
 | Commit queue | `src/queue/index.ts` | FIFO submission queue, problem+language deduplication, folder layout resolution, bulk atomic Git tree commits, `stats.json` updates |
+| Contest hold-back | `src/queue/contestHold.ts`, `src/platforms/contests.ts` | Keeps solutions to a running contest in the queue until it has ended |
 | README table | `src/queue/readmeTable.ts` | Generates and updates the root repository README index table |
 | Problem README | `src/readme/index.ts` | Generates Markdown solution README files per problem |
 | GitHub client | `src/github/` | Batched GraphQL state lookup, REST/Git Trees API commits with authentic `author.date`/`committer.date`, OAuth proxy integration |

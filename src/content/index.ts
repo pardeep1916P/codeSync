@@ -305,7 +305,8 @@ async function handleCodeChefSubmission(data: CodeChefPayload) {
   const subId = `cc_${rawSubId}`;
   const pageParts = parseCodeChefPageUrl(window.location.href);
   const problemCode = data.problemCode || pageParts?.problemCode || '';
-  const contestCode = data.contestCode || pageParts?.contestCode || 'PRACTICE';
+  // The interceptor reports PRACTICE when the request names no contest, but the page may show one
+  const contestCode = [data.contestCode, pageParts?.contestCode].find((code) => code && code.toUpperCase() !== 'PRACTICE') || 'PRACTICE';
   if (!problemCode) {
     warnToBackground('CodeSync:Content', '[CodeChef] Missing problemCode for subId:', subId);
     return;
@@ -370,6 +371,7 @@ async function handleCodeChefSubmission(data: CodeChefPayload) {
   const submission = {
     id: subId,
     platform: 'codechef' as const,
+    ...(contestCode !== 'PRACTICE' ? { contest: { code: contestCode } } : {}),
     problem: {
       id: problemCode,
       title: problemTitle,
@@ -467,6 +469,24 @@ async function fetchHackerRankChallenge(contest: string, slug: string): Promise<
   } catch (err) {
     warnToBackground('CodeSync:Content', '[HackerRank] Error fetching challenge metadata:', String(err));
     return null;
+  }
+}
+
+/** Asked from the page, because HackerRank may refuse requests from the background worker. */
+async function fetchHackerRankContestTimes(contest: string): Promise<{ startsAt?: number; endsAt?: number }> {
+  try {
+    const res = await fetch(`https://www.hackerrank.com/rest/contests/${encodeURIComponent(contest)}`, { credentials: 'include' });
+    const model = res.ok ? (await res.json())?.model : null;
+    if (!model) return {};
+    if (model.ended === true || model.epoch_endtime === 0) return { endsAt: 0 };
+    // Relative to the server's clock, so a wrong local clock does not release a solution early
+    const toLocal = (seconds: number) => Date.now() + (seconds - model.current_server_time) * 1000;
+    const startsAt = toLocal(model.epoch_starttime);
+    const endsAt = toLocal(model.epoch_endtime);
+    return Number.isFinite(startsAt) && Number.isFinite(endsAt) ? { startsAt, endsAt } : {};
+  } catch (err) {
+    warnToBackground('CodeSync:Content', '[HackerRank] Error fetching contest times:', String(err));
+    return {};
   }
 }
 
@@ -568,6 +588,7 @@ async function handleHackerRankSubmission(data: HackerRankPayload, isHistoricalE
   const submission = {
     id: subId,
     platform: 'hackerrank' as const,
+    ...(contest !== 'master' ? { contest: { code: contest, ...await fetchHackerRankContestTimes(contest) } } : {}),
     problem: {
       id: String(challenge?.id || challengeId || slug),
       title: problemTitle,

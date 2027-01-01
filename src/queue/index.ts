@@ -5,10 +5,13 @@ import { storage } from '../storage';
 import { updateReadmeTable, computeGitSha } from './readmeTable';
 import { getFileExtension } from '../utils/languages';
 import { getLocalStorage } from '../utils/chrome';
+import { holdContestSubmissions, isHeld, readHeld } from './contestHold';
 
 export interface SyncResult {
   success: boolean;
   synced: number;
+  /** Solutions kept in the queue because their contest is still running */
+  held?: number;
   error?: string;
 }
 
@@ -87,6 +90,9 @@ export class CommitQueue {
     if (settings.syncOnAccept) {
       console.log('[CodeSync:Queue] syncOnAccept is true, triggering processQueue()');
       await this.processQueue();
+      if (isHeld(await readHeld(), submission.id)) {
+        this.notifyQueueUpdated(updatedQueue.length, submission.problem.title, true);
+      }
     } else {
       console.log('[CodeSync:Queue] syncOnAccept is false, notifying queue updated with length:', updatedQueue.length);
       // Notify the popup that the queue updated so the count refreshes
@@ -149,7 +155,29 @@ export class CommitQueue {
         return { success: true, synced: 0 };
       }
 
-      // 1. Fetch entire repository sync context in ONE batched request (via GraphQL or parallel REST)
+      // Load all pending submissions in parallel
+      const rawSubmissions = await Promise.all(pendingIds.map(id => this.getSubmissionData(id)));
+      const validSubmissions: Submission[] = [];
+      for (let i = 0; i < pendingIds.length; i++) {
+        const sub = rawSubmissions[i];
+        if (!sub) {
+          await this.removeIdFromQueue(pendingIds[i]);
+        } else {
+          validSubmissions.push(sub);
+        }
+      }
+
+      const { ready, held } = await holdContestSubmissions(validSubmissions);
+      const heldCount = Object.keys(held).length;
+      if (ready.length === 0) {
+        console.log('[CodeSync:Queue] Nothing to commit now. Held for a running contest:', heldCount);
+        return { success: true, synced: 0, held: heldCount };
+      }
+
+      // Commit chronologically, oldest to newest
+      ready.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+
+      // Fetch entire repository sync context in ONE batched request (via GraphQL or parallel REST)
       console.log('[CodeSync:Queue] Fetching sync context for repo:', repoFullName);
       const context = await client.fetchSyncContext(repoFullName);
 
@@ -176,34 +204,14 @@ export class CommitQueue {
         }
       }
 
-      // Load and sort all pending submissions chronologically (oldest to newest)
-      // Load all pending submissions in parallel
-      const rawSubmissions = await Promise.all(pendingIds.map(id => this.getSubmissionData(id)));
-      const validSubmissions: Submission[] = [];
-      for (let i = 0; i < pendingIds.length; i++) {
-        const sub = rawSubmissions[i];
-        if (!sub) {
-          await this.removeIdFromQueue(pendingIds[i]);
-        } else {
-          validSubmissions.push(sub);
-        }
-      }
-
-      if (validSubmissions.length === 0) {
-        console.log('[CodeSync:Queue] No valid submissions to commit');
-        return { success: true, synced: 0 };
-      }
-
-      validSubmissions.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
-
       let currentLatestCommitSha = context.latestCommitSha;
       let currentBaseTreeSha = context.baseTreeSha;
       const processedIds: string[] = [];
       const problemTitles: string[] = [];
 
-      for (let i = 0; i < validSubmissions.length; i++) {
-        const submission = validSubmissions[i];
-        const isLastSubmission = (i === validSubmissions.length - 1);
+      for (let i = 0; i < ready.length; i++) {
+        const submission = ready[i];
+        const isLastSubmission = (i === ready.length - 1);
         const problem = submission.problem;
         const fileExtension = this.getFileExtension(submission.language);
         const layout = settings.folderLayout || 'difficulty';
@@ -336,7 +344,7 @@ export class CommitQueue {
         problemTitles.length === 1 ? problemTitles[0] : `${problemTitles.length} problems`,
         true
       );
-      return { success: true, synced: processedIds.length };
+      return { success: true, synced: processedIds.length, held: heldCount };
     } catch (error) {
       const message = (error as Error).message;
       this.notifySyncResult('Queue', false, message);
@@ -439,12 +447,12 @@ export class CommitQueue {
     }
   }
 
-  private notifyQueueUpdated(queueLength: number, problemTitle: string) {
+  private notifyQueueUpdated(queueLength: number, problemTitle: string, held = false) {
     if (typeof chrome !== 'undefined') {
       if (chrome.runtime && chrome.runtime.sendMessage) {
         chrome.runtime.sendMessage({
           action: 'SUBMISSION_QUEUED',
-          payload: { problemTitle, queueLength }
+          payload: { problemTitle, queueLength, held }
         }).catch(() => {
           // Ignore errors when popup is closed
         });
@@ -455,7 +463,9 @@ export class CommitQueue {
           this.sendDesktopNotification(
             'queued',
             'CodeSync - Submission Queued',
-            `"${problemTitle}" added to queue (${queueLength} pending). Sync manually or wait for auto-sync.`,
+            held
+              ? `"${problemTitle}" will sync after the contest has ended.`
+              : `"${problemTitle}" added to queue (${queueLength} pending). Sync manually or wait for auto-sync.`,
             1
           );
         }

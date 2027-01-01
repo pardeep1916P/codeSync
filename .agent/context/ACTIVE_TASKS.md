@@ -13,3 +13,4 @@
 | T-06 | Clean up root `SECURITY.md` template placeholder text | Agent | Low | **Done** | |
 | T-07 | Fix queue, store, GitHub client and README table bugs found while integrating Codeforces | Agent | High | **Done** | Unit tested; see the 2027-01-02 change record |
 | T-08 | Close UI/UX gaps in popup and options | Agent | Medium | **Done** | Checked in a browser with a mocked `chrome` API |
+| T-09 | Hold back CodeChef and HackerRank solutions while their contest is running | Agent | High | **Implemented (live contest check pending)** | Next CodeChef contest: Starters 272, 2027-01-06 20:00–22:00 IST |

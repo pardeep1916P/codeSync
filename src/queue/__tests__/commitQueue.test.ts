@@ -108,7 +108,7 @@ describe('CommitQueue', () => {
     await vi.waitFor(() => expect(pendingIds()).toContain('cf_b'));
     release();
 
-    expect(await manual).toEqual({ success: true, synced: 2 });
+    expect(await manual).toEqual({ success: true, synced: 2, held: 0 });
     await live;
     expect(pendingIds()).toEqual([]);
   });

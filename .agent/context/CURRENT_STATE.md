@@ -16,5 +16,6 @@
 ## What is incomplete (target for this branch)
 
 - **Codeforces:** the accepted-submission sync is confirmed; the contest hold-back, History Sync and rejected verdicts are covered by unit tests only. See [`changes/2027-01-02-codeforces-live-verification.md`](changes/2027-01-02-codeforces-live-verification.md).
-- **HackerRank:** the accepted-submission sync is confirmed; History Sync and rejected verdicts were not tried live, and the content handler has no unit tests. See [`changes/2027-01-02-hackerrank-live-verification.md`](changes/2027-01-02-hackerrank-live-verification.md).
+- **HackerRank:** the accepted-submission sync is confirmed; History Sync and rejected verdicts were not tried live.
+- **Contest hold-back:** not tried in a live contest yet. See [`changes/2027-01-02-contest-hold-back.md`](changes/2027-01-02-contest-hold-back.md).
 - Open problems are tracked in [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md).

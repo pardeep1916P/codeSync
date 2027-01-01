@@ -4,7 +4,7 @@ import { Header } from './components/Header';
 import { UpdateBanner } from './components/UpdateBanner';
 import { UserProfileCard } from './components/UserProfileCard';
 import { RepoSelector } from './components/RepoSelector';
-import { SyncControl } from './components/SyncControl';
+import { PendingSubmission, SyncControl } from './components/SyncControl';
 import { AuthForm } from './components/AuthForm';
 import { ConfirmModal } from './components/ConfirmModal';
 import { WhatsNewModal } from './components/WhatsNewModal';
@@ -13,25 +13,21 @@ import { ErrorBanner } from '../components/ErrorBanner';
 import { LoadingScreen } from '../components/LoadingScreen';
 import { Toast } from '../components/Toast';
 import { useConfirm, useSyncToasts, useTheme, useToast } from '../components/hooks';
-import { logoutWarning } from '../components/messages';
+import { logoutWarning, manualSyncMessage } from '../components/messages';
+import { isHeld } from '../queue/contestHold';
 import { getExtensionVersion } from '../utils/version';
 import { getLocalStorage, sendRuntimeMessage } from '../utils/chrome';
-
-interface PendingSubmission {
-  id: string;
-  title: string;
-  lang: string;
-}
 
 interface ManualSyncResult {
   success: boolean;
   synced?: number;
+  held?: number;
   error?: string;
 }
 
 export const Popup: React.FC = () => {
   const store = useStore();
-  const { initialize, showWhatsNew, dismissWhatsNew, commitQueue } = store;
+  const { initialize, showWhatsNew, dismissWhatsNew, commitQueue, heldSubmissions } = store;
   const { theme, themeId, setThemeId } = useTheme();
   const { toast, showToast, dismissToast } = useToast();
   const { requestConfirm, confirmProps } = useConfirm();
@@ -80,8 +76,7 @@ export const Popup: React.FC = () => {
   const handleManualSync = async () => {
     const result = await sendRuntimeMessage<ManualSyncResult | undefined>({ action: 'TRIGGER_SYNC' });
     if (result?.success) {
-      const synced = result.synced ?? 0;
-      showToast(synced > 0 ? `Synced ${synced} ${synced === 1 ? 'solution' : 'solutions'} to GitHub.` : 'Nothing left to sync.', 'success');
+      showToast(manualSyncMessage(result.synced ?? 0, result.held ?? 0), 'success');
     } else {
       showToast(`Sync failed: ${result?.error || 'the extension did not respond. Try again.'}`, 'error');
     }
@@ -159,7 +154,10 @@ export const Popup: React.FC = () => {
               selectedRepo={store.selectedRepo}
               isSyncing={store.isSyncing}
               pendingCount={commitQueue.length}
-              pendingSubmissions={pendingSubmissions}
+              pendingSubmissions={pendingSubmissions.map((sub) => (
+                isHeld(heldSubmissions, sub.id) ? { ...sub, heldUntil: heldSubmissions[sub.id] } : sub
+              ))}
+              heldCount={commitQueue.filter((id) => isHeld(heldSubmissions, id)).length}
               onManualSync={handleManualSync}
               onRequestClearQueue={() => requestConfirm({
                 title: 'CLEAR QUEUE',

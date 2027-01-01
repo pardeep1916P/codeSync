@@ -5,6 +5,7 @@ import { GitHubRepo, GitHubUser } from '../github/types';
 import { GitHubOAuth } from '../github/oauth';
 import { getLocalStorage, setLocalStorage, removeLocalStorage, sendRuntimeMessage, isChromeStorageAvailable } from '../utils/chrome';
 import { getExtensionVersion } from '../utils/version';
+import { HELD_KEY, HeldSubmissions } from '../queue/contestHold';
 
 let isListenerRegistered = false;
 
@@ -95,6 +96,8 @@ interface AppState extends UserSettings {
   error: string | null;
   solvedCount: number;
   platformStats: Record<string, number>;
+  /** Queued solutions waiting for the end of their contest */
+  heldSubmissions: HeldSubmissions;
   updateInfo: { version: string } | null;
   isCheckingUpdate: boolean;
   showWhatsNew: boolean;
@@ -135,6 +138,7 @@ export const useStore = create<AppState>((set, get) => ({
   error: null,
   solvedCount: 0,
   platformStats: {},
+  heldSubmissions: {},
   updateInfo: null,
   isCheckingUpdate: false,
   showWhatsNew: false,
@@ -151,6 +155,7 @@ export const useStore = create<AppState>((set, get) => ({
         'codesync_solved_count',
         'codesync_platform_stats',
         'codesync_is_syncing',
+        HELD_KEY,
       ]);
       const cachedUser = (cached.cached_user as GitHubUser) || null;
       const cachedRepos = (cached.cached_repos as GitHubRepo[]) || [];
@@ -172,6 +177,7 @@ export const useStore = create<AppState>((set, get) => ({
         repositories: cachedRepos,
         solvedCount: cachedSolvedCount,
         platformStats: cachedPlatformStats,
+        heldSubmissions: (cached[HELD_KEY] as HeldSubmissions) || {},
         isSyncing: cachedIsSyncing,
         isLoadingGithub: Boolean(settings.githubToken),
         isLoading: false,
@@ -216,6 +222,9 @@ export const useStore = create<AppState>((set, get) => ({
             if (changes.codesync_platform_stats) {
               console.log('[CodeSync:Store] platformStats changed to:', changes.codesync_platform_stats.newValue);
               set({ platformStats: changes.codesync_platform_stats.newValue || {} });
+            }
+            if (changes[HELD_KEY]) {
+              set({ heldSubmissions: changes[HELD_KEY].newValue || {} });
             }
             if (changes.updateInfo) {
               set({ updateInfo: changes.updateInfo.newValue || null });
@@ -364,6 +373,7 @@ export const useStore = create<AppState>((set, get) => ({
       'codesync_cf_captures',
       'codesync_cf_deferred',
       'codesync_cf_ledger',
+      HELD_KEY,
       ...commitQueue.map((id) => `sub_${id}`),
     ]);
     await setLocalStorage({ codesync_is_syncing: false });
@@ -377,6 +387,7 @@ export const useStore = create<AppState>((set, get) => ({
       desktopNotifications: false,
       folderLayout: 'difficulty',
       commitQueue: [],
+      heldSubmissions: {},
       user: null,
       repositories: [],
       solvedCount: 0,
