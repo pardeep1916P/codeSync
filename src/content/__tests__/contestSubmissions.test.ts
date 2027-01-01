@@ -44,6 +44,35 @@ beforeEach(() => {
 
 afterAll(() => vi.unstubAllGlobals());
 
+describe('LeetCode', () => {
+  const question = { questionId: '1', title: 'Two Sum', titleSlug: 'two-sum', difficulty: 'Easy', content: '<p>x</p>', topicTags: [{ name: 'Array' }] };
+  const accepted = (overrides = {}) => capture('CODESYNC_SUBMISSION_ACCEPTED', { question, timestamp: Math.floor(Date.now() / 1000), ...overrides });
+  const graphql = (data: unknown) => vi.mocked(fetch).mockClear().mockImplementation(async () => new Response(JSON.stringify({ data })));
+
+  it('sends normal submissions unchanged and without any extra request', async () => {
+    visit('https://leetcode.com/problems/two-sum/submissions/123/');
+    graphql({});
+    const submission = await accepted();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(Object.keys(submission!)).toEqual(['id', 'platform', 'problem', 'language', 'code', 'timestamp', 'status']);
+    expect(submission).toMatchObject({ platform: 'leetcode', language: 'python3', code: 'x = 1', problem: { slug: 'two-sum', tags: ['Array'] } });
+  });
+
+  it('passes on the contest and its end', async () => {
+    visit('https://leetcode.com/contest/weekly-contest-535/problems/two-sum/');
+    graphql({ contest: { startTime: 1000, duration: 5400 }, currentTimestamp: 2800 });
+    const info = (await accepted())?.contest;
+    expect(info?.code).toBe('weekly-contest-535');
+    expect(Math.abs(info!.endsAt! - (Date.now() + 3_600_000))).toBeLessThan(5000);
+  });
+
+  it('still names the contest when its end cannot be read', async () => {
+    visit('https://leetcode.com/contest/weekly-contest-535/problems/two-sum/');
+    vi.mocked(fetch).mockImplementation(async () => new Response('Just a moment...', { status: 403 }));
+    expect((await accepted())?.contest).toEqual({ code: 'weekly-contest-535' });
+  });
+});
+
 describe('CodeChef', () => {
   const accepted = (contestCode: string) => capture('CODESYNC_CODECHEF_ACCEPTED', { problemCode: 'ABC', contestCode });
 

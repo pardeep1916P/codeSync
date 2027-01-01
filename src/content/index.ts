@@ -146,6 +146,44 @@ function getQuestionSlug(): string {
   return '';
 }
 
+// ── Contest times ──────────────────────────────────────────────────────────
+interface LocalContestTimes {
+  startsAt?: number;
+  endsAt?: number;
+}
+
+/** Relative to the server's clock (all in seconds), so a wrong local clock does not release a solution early. */
+function toLocalContestTimes(start: number, end: number, serverNow: number): LocalContestTimes {
+  const toLocal = (seconds: number) => Date.now() + (seconds - serverNow) * 1000;
+  const times = { startsAt: toLocal(start), endsAt: toLocal(end) };
+  return Number.isFinite(times.startsAt) && Number.isFinite(times.endsAt) ? times : {};
+}
+
+function getLeetCodeContest(): string {
+  return window.location.pathname.match(/^\/contest\/([^/]+)\//)?.[1] || '';
+}
+
+/** An empty result leaves the end open, and the queue keeps the solution back until it is known. */
+async function fetchLeetCodeContestTimes(contest: string): Promise<LocalContestTimes> {
+  try {
+    const response = await fetch('https://leetcode.com/graphql', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        query: 'query contestTimes($slug: String!) { contest(titleSlug: $slug) { startTime duration } currentTimestamp }',
+        variables: { slug: contest },
+      }),
+    });
+    const data = response.ok ? (await response.json()).data : null;
+    if (!data?.contest) return {};
+    const { startTime, duration } = data.contest;
+    return toLocalContestTimes(startTime, startTime + duration, data.currentTimestamp);
+  } catch (err) {
+    warnToBackground('CodeSync:Content', 'Error fetching LeetCode contest times:', String(err));
+    return {};
+  }
+}
+
 // ── Build and send LeetCode submission to background ───────────────────────
 interface SubmissionData {
   submissionId: string;
@@ -176,6 +214,8 @@ async function handleAcceptedSubmission(data: SubmissionData, isHistoricalEvent 
   }
   trackSubmissionId(subId);
 
+  // Read before any request, because the page can change meanwhile
+  const contest = getLeetCodeContest();
   let question = data.question;
   let code = data.code;
   let lang = data.lang;
@@ -257,6 +297,7 @@ async function handleAcceptedSubmission(data: SubmissionData, isHistoricalEvent 
   const submission = {
     id: subId,
     platform: 'leetcode' as const,
+    ...(contest ? { contest: { code: contest, ...await fetchLeetCodeContestTimes(contest) } } : {}),
     problem: {
       id: question.questionId,
       title: question.title,
@@ -473,17 +514,13 @@ async function fetchHackerRankChallenge(contest: string, slug: string): Promise<
 }
 
 /** Asked from the page, because HackerRank may refuse requests from the background worker. */
-async function fetchHackerRankContestTimes(contest: string): Promise<{ startsAt?: number; endsAt?: number }> {
+async function fetchHackerRankContestTimes(contest: string): Promise<LocalContestTimes> {
   try {
     const res = await fetch(`https://www.hackerrank.com/rest/contests/${encodeURIComponent(contest)}`, { credentials: 'include' });
     const model = res.ok ? (await res.json())?.model : null;
     if (!model) return {};
     if (model.ended === true || model.epoch_endtime === 0) return { endsAt: 0 };
-    // Relative to the server's clock, so a wrong local clock does not release a solution early
-    const toLocal = (seconds: number) => Date.now() + (seconds - model.current_server_time) * 1000;
-    const startsAt = toLocal(model.epoch_starttime);
-    const endsAt = toLocal(model.epoch_endtime);
-    return Number.isFinite(startsAt) && Number.isFinite(endsAt) ? { startsAt, endsAt } : {};
+    return toLocalContestTimes(model.epoch_starttime, model.epoch_endtime, model.current_server_time);
   } catch (err) {
     warnToBackground('CodeSync:Content', '[HackerRank] Error fetching contest times:', String(err));
     return {};

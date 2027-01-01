@@ -21,3 +21,7 @@
 ## Invariant
 
 Do not alter LeetCode's working interception, detail-fetching, caching, or historical-guard behavior while fixing other platforms.
+
+## Contest hold-back
+
+A submission made under `/contest/{slug}/` carries the contest and its end time, and the queue syncs it only after the contest has ended. Submissions from any other page MUST be sent unchanged and without an extra request.

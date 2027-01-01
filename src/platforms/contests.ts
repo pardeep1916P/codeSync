@@ -17,9 +17,9 @@ interface ContestTimes {
   now: number;
 }
 
-async function requestJson(url: string): Promise<{ status: number; body: unknown }> {
+async function requestJson(url: string, init?: RequestInit): Promise<{ status: number; body: unknown }> {
   // Private contests are only visible to their participants
-  const response = await fetch(url, { credentials: 'include', signal: AbortSignal.timeout(TIMEOUT_MS) });
+  const response = await fetch(url, { credentials: 'include', signal: AbortSignal.timeout(TIMEOUT_MS), ...init });
   return { status: response.status, body: response.ok ? await response.json() : null };
 }
 
@@ -44,6 +44,26 @@ const LOOKUPS: Record<string, (code: string) => Promise<ContestTimes | null>> = 
     const [start, end, now] = [contest.epoch_starttime, contest.epoch_endtime, contest.current_server_time].map(Number);
     if (!start || !end || !now) throw new Error('Unexpected HackerRank contest response');
     return { start, end, now };
+  },
+
+  async leetcode(code) {
+    const { body } = await requestJson('https://leetcode.com/graphql', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        query: 'query contestTimes($slug: String!) { contest(titleSlug: $slug) { startTime duration } currentTimestamp }',
+        variables: { slug: code },
+      }),
+    });
+    const result = body as {
+      errors?: { message?: string }[];
+      data?: { contest?: { startTime?: number; duration?: number } | null; currentTimestamp?: number };
+    } | null;
+    if (result?.errors?.some((error) => /does not exist/i.test(error.message ?? ''))) return null;
+    const { startTime, duration } = result?.data?.contest ?? {};
+    const now = result?.data?.currentTimestamp;
+    if (!startTime || !duration || !now) throw new Error('Unexpected LeetCode contest response');
+    return { start: startTime, end: startTime + duration, now };
   },
 };
 

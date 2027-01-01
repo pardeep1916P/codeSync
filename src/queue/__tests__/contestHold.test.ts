@@ -103,6 +103,15 @@ describe('contest hold-back', () => {
     expect(pendingIds()).toEqual(['cc_a']);
   });
 
+  it('still holds a solution that is seen again outside the contest page', async () => {
+    const queue = new CommitQueue();
+    await queue.enqueue(submission('a', 'START272A'));
+    await queue.enqueue({ ...submission('a'), id: 'cc_again' });
+    await queue.enqueue({ ...submission('a'), id: 'cc_python', language: 'python3' });
+    expect(commits()).toHaveLength(0);
+    expect(pendingIds()).toEqual(['cc_again', 'cc_python']);
+  });
+
   it('keeps holding when the contest was extended', async () => {
     const queue = new CommitQueue();
     await queue.enqueue(submission('a', 'START272A'));

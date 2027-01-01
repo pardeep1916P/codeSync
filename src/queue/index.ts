@@ -54,6 +54,10 @@ export class CommitQueue {
     for (const id of settings.commitQueue) {
       const data = await this.getSubmissionData(id);
       const isSameProblem = data && data.problem && data.problem.slug === submission.problem.slug;
+      if (isSameProblem && !submission.contest && data.contest) {
+        // Seen again outside the contest page: it is still a solution to that contest
+        submission = { ...submission, contest: data.contest };
+      }
       const isSameLanguage = data && data.language && submission.language && data.language.toLowerCase().trim() === submission.language.toLowerCase().trim();
       
       if (isSameProblem && isSameLanguage) {

@@ -23,7 +23,7 @@ export const RELEASE_NOTES: Record<string, ReleaseHighlight[]> = {
     {
       tag: 'CONTESTS',
       title: 'Contest-Safe Sync',
-      description: 'Solutions to a running Codeforces, CodeChef or HackerRank contest sync once it has finished.',
+      description: 'Solutions to a running LeetCode, Codeforces, CodeChef or HackerRank contest sync once it has finished.',
     },
     {
       tag: 'DASHBOARD',

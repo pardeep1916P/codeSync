@@ -14,7 +14,7 @@
 8. **NeetCode exists only in `PlatformId` union** — no adapter, registry entry, manifest match, or interceptor exists.
 9. **Codeforces live capture — RESOLVED & VERIFIED** — user confirmed an accepted submission syncs end-to-end. Contest hold-back, History Sync and rejected verdicts are covered by unit tests only.
 10. **Same-named problems on two platforms — NOT AN ISSUE** — an earlier entry claimed they count once. They do not clash: every non-LeetCode slug has a platform prefix (`geeksforgeeks-two-sum`). See [`changes/2027-01-02-solved-count-investigation.md`](changes/2027-01-02-solved-count-investigation.md).
-11. **Contest hold-back for CodeChef and HackerRank — RESOLVED, live contest check pending** — solutions to a running contest stay in the queue until it has ended. See [`changes/2027-01-02-contest-hold-back.md`](changes/2027-01-02-contest-hold-back.md). LeetCode and GeeksforGeeks contests have no hold-back.
+11. **Contest hold-back for LeetCode, CodeChef and HackerRank — RESOLVED, live contest check pending** — solutions to a running contest stay in the queue until it has ended. See [`changes/2027-01-02-contest-hold-back.md`](changes/2027-01-02-contest-hold-back.md). LeetCode: [`changes/2027-01-02-leetcode-contest-hold-back.md`](changes/2027-01-02-leetcode-contest-hold-back.md). GeeksforGeeks contests have no hold-back.
 
 ## Non-code documentation / housekeeping issues
 

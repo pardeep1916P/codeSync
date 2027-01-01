@@ -243,7 +243,7 @@ export const Options: React.FC = () => {
             <SettingSwitch
               id="auto-sync"
               title="Instant Sync on Accept"
-              description="Commit a solution as soon as it is accepted on any supported platform. When off, solutions wait in the queue until you sync them. Solutions to a running Codeforces, CodeChef or HackerRank contest are held back until it ends."
+              description="Commit a solution as soon as it is accepted on any supported platform. When off, solutions wait in the queue until you sync them. Solutions to a running contest are held back until it ends (not on GeeksforGeeks)."
               checked={store.syncOnAccept}
               onChange={(checked) => {
                 store.setSyncOnAccept(checked);

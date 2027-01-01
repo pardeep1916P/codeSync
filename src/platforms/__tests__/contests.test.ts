@@ -32,6 +32,12 @@ describe('fetchContestEnd', () => {
     expect(await fetchContestEnd('hackerrank', 'w39')).toBe(NOW + HOUR * 1000);
   });
 
+  it('reads the end of a running LeetCode contest', async () => {
+    respond({ data: { contest: { startTime: now - HOUR, duration: 5400 }, currentTimestamp: now + 0.5 } });
+    expect(await fetchContestEnd('leetcode', 'weekly-contest-535')).toBe(NOW + (HOUR / 2 - 0.5) * 1000);
+    expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body)).variables).toEqual({ slug: 'weekly-contest-535' });
+  });
+
   it('uses the time left on the server when the local clock is wrong', async () => {
     respond({ time: { start: now - 10 * HOUR, end: now - 2 * HOUR, current: now - 3 * HOUR } });
     expect(await fetchContestEnd('codechef', 'START272A')).toBe(NOW + HOUR * 1000);
@@ -42,6 +48,8 @@ describe('fetchContestEnd', () => {
     ['codechef', 'a practice course', { time: { start: now - HOUR, end: now + 10_000 * 24 * HOUR, current: now } }],
     ['codechef', 'an unknown code', { status: 'error', message: 'Please check contest code. No such contest exists.' }],
     ['hackerrank', 'a finished contest', { model: { ended: true, epoch_starttime: 1, epoch_endtime: 2, current_server_time: now } }],
+    ['leetcode', 'a finished contest', { data: { contest: { startTime: now - 3 * HOUR, duration: 5400 }, currentTimestamp: now } }],
+    ['leetcode', 'an unknown contest', { errors: [{ message: 'Contest matching query does not exist.' }], data: { contest: null } }],
     ['hackerrank', 'an area without an end', { model: { ended: false, epoch_starttime: 0, epoch_endtime: 0, current_server_time: now } }],
   ])('does not hold back %s solutions to %s', async (platform, _, body) => {
     respond(body);
@@ -53,7 +61,7 @@ describe('fetchContestEnd', () => {
     expect(await fetchContestEnd('hackerrank', 'x')).toBe(0);
   });
 
-  it.each(['codechef', 'hackerrank'])('reports an unclear answer from %s as unknown', async (platform) => {
+  it.each(['codechef', 'hackerrank', 'leetcode'])('reports an unclear answer from %s as unknown', async (platform) => {
     respond({}, 403);
     expect(await fetchContestEnd(platform, 'x')).toBeNull();
     respond({ status: 'error', message: 'Try again later' });
@@ -64,7 +72,7 @@ describe('fetchContestEnd', () => {
 
   it('ignores other platforms', async () => {
     respond({});
-    expect(await fetchContestEnd('leetcode', 'weekly')).toBe(0);
+    expect(await fetchContestEnd('geeksforgeeks', 'x')).toBe(0);
     expect(fetch).not.toHaveBeenCalled();
   });
 });
