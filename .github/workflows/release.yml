@@ -2,19 +2,8 @@ name: Build, Release and Deploy Extension
 
 on:
   push:
-    branches:
-      - main
     tags:
       - "v*"
-    paths:
-      - 'src/**'
-      - 'public/**'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'vite.config.ts'
-      - 'tsconfig.json'
-      - 'tsconfig.node.json'
-      - '.github/workflows/release.yml'
   release:
     types: [published]
   workflow_dispatch:
