@@ -17,9 +17,12 @@ import { logToBackground, warnToBackground } from '../utils/logger';
 import { LRUCache } from '../utils/lru';
 import { CodeforcesAdapter } from '../platforms/codeforces';
 import { CodeChefAdapter } from '../platforms/codechef';
+import { HackerRankAdapter } from '../platforms/hackerrank';
+import { getPlatformForUrl } from '../platforms/registry';
 
 const codeforcesAdapter = new CodeforcesAdapter();
 const codeChefAdapter = new CodeChefAdapter();
+const hackerRankAdapter = new HackerRankAdapter();
 
 interface QuestionMetadata {
   questionId: string;
@@ -32,6 +35,18 @@ interface QuestionMetadata {
 
 // ── In-Memory Question Metadata Cache (Zero-latency lookup) ────────────────
 const questionCache = new LRUCache<string, QuestionMetadata>(50);
+
+interface HackerRankChallengeMeta {
+  id?: string | number;
+  name?: string;
+  slug?: string;
+  difficulty_name?: string;
+  body_html?: string;
+  category?: string;
+  track?: { name?: string };
+}
+
+const hackerRankCache = new LRUCache<string, HackerRankChallengeMeta>(50);
 
 // ── Processed submissions tracker (Bounded to prevent memory leaks) ──────────
 const processedSubmissionIds = new LRUCache<string, boolean>(200);
@@ -400,9 +415,226 @@ async function handleCodeChefSubmission(data: CodeChefPayload) {
   );
 }
 
+// ── HackerRank API helpers & Submission Handler ────────────────────────────
+interface HackerRankPayload {
+  submissionId: string;
+  contest: string;
+  slug: string;
+  code?: string;
+  lang?: string;
+  status?: string;
+  timestamp?: number | string;
+  challengeId?: string | number | null;
+}
+
+function toTimestampMs(raw?: number | string): number {
+  if (typeof raw === 'number' && raw > 0) {
+    return raw > 1e11 ? raw : raw * 1000;
+  }
+  if (typeof raw === 'string' && raw.trim()) {
+    const numeric = Number(raw);
+    if (!Number.isNaN(numeric) && numeric > 0) {
+      return numeric > 1e11 ? numeric : numeric * 1000;
+    }
+    const parsed = Date.parse(raw);
+    if (!Number.isNaN(parsed)) return parsed;
+  }
+  return Date.now();
+}
+
+async function fetchHackerRankSubmission(contest: string, slug: string, submissionId: string) {
+  const url = `https://www.hackerrank.com/rest/contests/${encodeURIComponent(contest)}/challenges/${encodeURIComponent(slug)}/submissions/${encodeURIComponent(submissionId)}`;
+  try {
+    const res = await fetch(url, { credentials: 'include' });
+    if (!res.ok) {
+      warnToBackground('CodeSync:Content', '[HackerRank] Failed to fetch submission details:', res.status, url);
+      return null;
+    }
+    const json = await res.json();
+    return json?.model || null;
+  } catch (err) {
+    warnToBackground('CodeSync:Content', '[HackerRank] Error fetching submission details:', String(err));
+    return null;
+  }
+}
+
+async function fetchHackerRankChallenge(contest: string, slug: string): Promise<HackerRankChallengeMeta | null> {
+  const cacheKey = `${contest}:${slug}`;
+  const cached = hackerRankCache.get(cacheKey);
+  if (cached && cached.name) return cached;
+
+  const url = `https://www.hackerrank.com/rest/contests/${encodeURIComponent(contest)}/challenges/${encodeURIComponent(slug)}`;
+  try {
+    const res = await fetch(url, { credentials: 'include' });
+    if (!res.ok) {
+      warnToBackground('CodeSync:Content', '[HackerRank] Failed to fetch challenge metadata:', res.status, url);
+      return null;
+    }
+    const json = await res.json();
+    const model = json?.model as HackerRankChallengeMeta | undefined;
+    if (model) {
+      hackerRankCache.set(cacheKey, model);
+      return model;
+    }
+    return null;
+  } catch (err) {
+    warnToBackground('CodeSync:Content', '[HackerRank] Error fetching challenge metadata:', String(err));
+    return null;
+  }
+}
+
+async function handleHackerRankSubmission(data: HackerRankPayload, isHistoricalEvent = false) {
+  if (isContextInvalidated()) return;
+  const rawSubId = String(data.submissionId || '').trim();
+  if (!rawSubId) {
+    warnToBackground('CodeSync:Content', '[HackerRank] Missing submissionId — skipping');
+    return;
+  }
+
+  const subId = `hr_${rawSubId}`;
+  const contest = data.contest || 'master';
+  const slug = data.slug;
+  if (!slug) {
+    warnToBackground('CodeSync:Content', '[HackerRank] Missing challenge slug for subId:', subId);
+    return;
+  }
+
+  logToBackground('CodeSync:Content', '[HackerRank] Handling submission:', { subId, contest, slug, isHistoricalEvent });
+
+  if (processedSubmissionIds.has(subId)) {
+    logToBackground('CodeSync:Content', '[HackerRank] SubId already processed:', subId);
+    return;
+  }
+  trackSubmissionId(subId);
+
+  let code = data.code || '';
+  let rawLang = data.lang || '';
+  let statusStr = data.status || '';
+  let rawTimestamp: number | string | undefined = data.timestamp;
+  let challengeId: string | number | null | undefined = data.challengeId;
+
+  if (!code || !rawLang || !statusStr) {
+    logToBackground('CodeSync:Content', '[HackerRank] Details incomplete — fetching submission REST API:', subId);
+    const model = await fetchHackerRankSubmission(contest, slug, rawSubId);
+    if (!model) {
+      processedSubmissionIds.delete(subId);
+      return;
+    }
+    code = model.code || code;
+    rawLang = model.language || rawLang;
+    statusStr = model.status || statusStr;
+    rawTimestamp = model.created_at || model.timestamp || rawTimestamp;
+    challengeId = model.challenge_id || challengeId;
+  }
+
+  if (String(statusStr).toLowerCase() !== 'accepted') {
+    logToBackground('CodeSync:Content', '[HackerRank] Ignoring non-accepted status:', statusStr, subId);
+    processedSubmissionIds.delete(subId);
+    return;
+  }
+
+  if (!code.trim()) {
+    warnToBackground('CodeSync:Content', '[HackerRank] Submission code is empty — releasing dedup lock:', subId);
+    processedSubmissionIds.delete(subId);
+    return;
+  }
+
+  const timestampMs = toTimestampMs(rawTimestamp);
+  const isOlderThan5Min = Date.now() - timestampMs > 300_000;
+  if (isOlderThan5Min) {
+    try {
+      if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+        const settingsData = await chrome.storage.local.get('settings');
+        const syncHistoricalOnView = settingsData.settings?.syncHistoricalOnView ?? false;
+        logToBackground('CodeSync:Content', '[HackerRank] Historical check:', { isOlderThan5Min, syncHistoricalOnView });
+        if (!syncHistoricalOnView) {
+          logToBackground('CodeSync:Content', '[HackerRank] Skipping historical submission because syncHistoricalOnView is false:', subId);
+          processedSubmissionIds.delete(subId);
+          return;
+        }
+      }
+    } catch {
+      processedSubmissionIds.delete(subId);
+      return;
+    }
+  }
+
+  const challenge = await fetchHackerRankChallenge(contest, slug);
+  const domTitle = document.querySelector('h1.ui-icon-label, h2.hr_tour-challenge-name, h1')?.textContent?.trim() || '';
+  const problemTitle = challenge?.name || domTitle || slug.replace(/-/g, ' ');
+  const challengeUrl = contest && contest !== 'master'
+    ? `https://www.hackerrank.com/contests/${contest}/challenges/${slug}/problem`
+    : `https://www.hackerrank.com/challenges/${slug}/problem`;
+
+  const description = challenge?.body_html
+    ? htmlToMarkdown(challenge.body_html)
+    : `# ${problemTitle}\n\n[HackerRank Problem Link](${challengeUrl})`;
+
+  const tags: string[] = [];
+  if (challenge?.track?.name) tags.push(challenge.track.name);
+  if (challenge?.category) tags.push(challenge.category);
+  if (tags.length === 0) tags.push('HackerRank');
+
+  const difficulty = hackerRankAdapter.normalizeDifficulty(challenge?.difficulty_name);
+  const language = hackerRankAdapter.normalizeLanguage(rawLang);
+
+  const submission = {
+    id: subId,
+    platform: 'hackerrank' as const,
+    problem: {
+      id: String(challenge?.id || challengeId || slug),
+      title: problemTitle,
+      slug: `hackerrank-${slug.toLowerCase()}`,
+      difficulty,
+      description,
+      tags,
+      url: challengeUrl,
+      platform: 'hackerrank' as const,
+    },
+    language,
+    code,
+    timestamp: timestampMs,
+    status: 'ACCEPTED' as const,
+  };
+
+  logToBackground('CodeSync:Content', '[HackerRank] Dispatching ENQUEUE_SUBMISSION:', {
+    id: submission.id,
+    title: submission.problem.title,
+    difficulty: submission.problem.difficulty,
+    language: submission.language,
+    codeLength: submission.code.length,
+    isHistorical: isOlderThan5Min,
+  });
+
+  chrome.runtime.sendMessage(
+    { action: 'ENQUEUE_SUBMISSION', payload: submission },
+    (response) => {
+      logToBackground('CodeSync:Content', '[HackerRank] Background responded to ENQUEUE_SUBMISSION:', response);
+    }
+  );
+}
+
 // ── Main entry point ───────────────────────────────────────────────────────
 function initContentScript() {
-  logToBackground('CodeSync:Content', '🚀 Content script initialized on URL:', window.location.href);
+  const matchedPlatform = getPlatformForUrl(window.location.href);
+  logToBackground('CodeSync:Content', '🚀 Content script initialized', {
+    url: window.location.href,
+    hostname: window.location.hostname,
+    matchedPlatform: matchedPlatform ? `${matchedPlatform.name} (${matchedPlatform.id})` : 'none',
+    readyState: document.readyState,
+  });
+
+  if (matchedPlatform?.id === 'hackerrank') {
+    logToBackground(
+      'CodeSync:Content',
+      '[HackerRank] Adapter active — listening for /rest/contests/.../challenges/.../submissions XHR/fetch responses.'
+    );
+  } else if (matchedPlatform?.id === 'geeksforgeeks') {
+    warnToBackground(
+      'CodeSync:Content',
+      '[DIAG][GeeksforGeeks] Adapter matched URL, but GeeksforGeeks interception/handler/DOM fallback are NOT implemented yet in interceptor.ts or content/index.ts.'
+    );
+  }
 
   // Clean up legacy persistent processed IDs so historical sync is never blocked
   try {
@@ -432,6 +664,13 @@ function initContentScript() {
         // Ignore transient messaging errors
       }
       return;
+    }
+
+    if (typeof event.data?.type === 'string' && event.data.type.startsWith('CODESYNC_')) {
+      logToBackground('CodeSync:Content', '📩 Received window message:', event.data.type, {
+        isHistorical: !!event.data?.isHistorical,
+        payloadKeys: event.data?.payload && typeof event.data.payload === 'object' ? Object.keys(event.data.payload) : [],
+      });
     }
 
     // Handle pre-cached question metadata
@@ -483,6 +722,18 @@ function initContentScript() {
 
     if (event.data?.type === 'CODESYNC_CODECHEF_ACCEPTED' && event.data.payload) {
       await handleCodeChefSubmission(event.data.payload);
+    }
+
+    if (event.data?.type === 'CODESYNC_HACKERRANK_CHALLENGE_METADATA' && event.data.payload?.challenge) {
+      const { contest, challenge } = event.data.payload;
+      if (challenge.slug) {
+        hackerRankCache.set(`${contest || 'master'}:${challenge.slug}`, challenge);
+      }
+      return;
+    }
+
+    if (event.data?.type === 'CODESYNC_HACKERRANK_ACCEPTED' && event.data.payload) {
+      await handleHackerRankSubmission(event.data.payload, isHistorical);
     }
   };
 
@@ -541,6 +792,7 @@ function initContentScript() {
       if (hostname.includes('codeforces.')) {
         const cfAccepted = document.querySelector('.verdict-accepted, span.verdict-accepted, .verdict-successful');
         if (cfAccepted) {
+          logToBackground('CodeSync:Content', '[DIAG][Codeforces:DOM] Accepted verdict element found:', cfAccepted.textContent?.trim());
           const contestMatch = window.location.pathname.match(/(?:contest|problemset\/problem)\/(\d+)\/([A-Z0-9]+)/i);
           if (contestMatch) {
             await handleCodeforcesSubmission({
@@ -548,11 +800,15 @@ function initContentScript() {
               contestId: contestMatch[1],
               index: contestMatch[2],
             });
+          } else {
+            warnToBackground('CodeSync:Content', '[DIAG][Codeforces:DOM] URL did not match contest/problem regex:', window.location.pathname);
           }
         }
       }
+
+      // HackerRank DOM diagnostic note removed (network interception handles HackerRank accurately without Monaco scraping)
     } catch (e) {
-      // Silently ignore fallback errors
+      warnToBackground('CodeSync:Content', 'Fallback DOM poll error:', String(e));
     }
   }, 5000);
 }

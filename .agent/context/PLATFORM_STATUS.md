@@ -8,7 +8,7 @@
 | **LeetCode** | ✅ `src/platforms/leetcode/` | ✅ | ✅ | ✅ | ✅ (GraphQL) | ✅ | ✅ | **Verified** (user baseline — DO NOT REGRESS) |
 | **Codeforces** | ✅ `src/platforms/codeforces/` | ✅ | ⚠️ Unverified | ⚠️ Minimal | ❌ DOM/stub fallback | ⚠️ Needs check | ❌ | **Implemented (Broken/Partial)** |
 | **CodeChef** | ✅ `src/platforms/codechef/` | ✅ | ⚠️ Unverified | ❌ Missing | ❌ DOM/stub fallback | ❌ Called with no arg | ❌ | **Implemented (Broken/Partial)** |
-| **HackerRank** | ⚠️ Stub (`matchesUrl` + `ext`) | ✅ | ❌ Missing | ❌ Missing | ❌ Missing | ❌ Missing | ❌ | **Proposed / Not Working** |
+| **HackerRank** | ✅ `src/platforms/hackerrank/` | ✅ | ✅ (fallback) | ✅ (`/rest/contests/.../submissions`) | ✅ (`model.code` / REST GET) | ✅ (`difficulty_name`) | ✅ | **Implemented** (live QA pending) |
 | **GeeksforGeeks** | ⚠️ Stub (`matchesUrl` + `ext`) | ✅ | ❌ Missing | ❌ Missing | ❌ Missing | ❌ Missing | ❌ | **Proposed / Not Working** |
 | **NeetCode** | ❌ Union type only | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | **Proposed (Deferred)** |
 

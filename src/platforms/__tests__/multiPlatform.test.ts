@@ -1,11 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import { CodeforcesAdapter } from '../codeforces';
 import { CodeChefAdapter } from '../codechef';
+import {
+  HackerRankAdapter,
+  parseHackerRankSubmissionUrl,
+  parseHackerRankChallengePageUrl,
+} from '../hackerrank';
 import { getPlatformForUrl, getAllPlatforms } from '../registry';
 
 describe('Multi-Platform Integration & Normalization', () => {
   const codeforces = new CodeforcesAdapter();
   const codechef = new CodeChefAdapter();
+  const hackerrank = new HackerRankAdapter();
 
   describe('CodeforcesAdapter', () => {
     it('matches Codeforces domains correctly', () => {
@@ -62,6 +68,65 @@ describe('Multi-Platform Integration & Normalization', () => {
       expect(codechef.getFileExtension('JAVA')).toBe('java');
       expect(codechef.getFileExtension('C')).toBe('c');
       expect(codechef.getFileExtension('JS')).toBe('js');
+    });
+  });
+
+  describe('HackerRankAdapter', () => {
+    it('matches HackerRank URLs correctly', () => {
+      expect(hackerrank.matchesUrl('https://www.hackerrank.com/challenges/welcome-to-java/problem?isFullScreen=true')).toBe(true);
+      expect(hackerrank.matchesUrl('https://www.hackerrank.com/contests/projecteuler/challenges/euler001/problem')).toBe(true);
+      expect(hackerrank.matchesUrl('https://leetcode.com/problems/two-sum')).toBe(false);
+    });
+
+    it('parses HackerRank submission REST API URLs', () => {
+      expect(
+        parseHackerRankSubmissionUrl('https://www.hackerrank.com/rest/contests/master/challenges/welcome-to-java/submissions')
+      ).toEqual({
+        contest: 'master',
+        slug: 'welcome-to-java',
+        submissionId: undefined,
+      });
+
+      expect(
+        parseHackerRankSubmissionUrl('https://www.hackerrank.com/rest/contests/master/challenges/welcome-to-java/submissions/489511623')
+      ).toEqual({
+        contest: 'master',
+        slug: 'welcome-to-java',
+        submissionId: '489511623',
+      });
+
+      expect(
+        parseHackerRankSubmissionUrl('https://www.hackerrank.com/rest/contests/master/notifications?offset=0')
+      ).toBeNull();
+    });
+
+    it('parses HackerRank challenge page URLs', () => {
+      expect(
+        parseHackerRankChallengePageUrl('https://www.hackerrank.com/challenges/welcome-to-java/problem?isFullScreen=true')
+      ).toEqual({ contest: 'master', slug: 'welcome-to-java' });
+
+      expect(
+        parseHackerRankChallengePageUrl('https://www.hackerrank.com/contests/my-contest/challenges/solve-it/problem')
+      ).toEqual({ contest: 'my-contest', slug: 'solve-it' });
+    });
+
+    it('normalizes HackerRank difficulties and languages', () => {
+      expect(hackerrank.normalizeDifficulty('Easy')).toBe('Easy');
+      expect(hackerrank.normalizeDifficulty('Medium')).toBe('Medium');
+      expect(hackerrank.normalizeDifficulty('Hard')).toBe('Hard');
+      expect(hackerrank.normalizeDifficulty('Advanced')).toBe('Hard');
+      expect(hackerrank.normalizeDifficulty(undefined)).toBe('Medium');
+
+      expect(hackerrank.normalizeLanguage('java15')).toBe('java');
+      expect(hackerrank.normalizeLanguage('cpp20')).toBe('cpp');
+      expect(hackerrank.normalizeLanguage('pypy3')).toBe('python3');
+      expect(hackerrank.normalizeLanguage('nodejs')).toBe('javascript');
+      expect(hackerrank.normalizeLanguage('mysql')).toBe('sql');
+
+      expect(hackerrank.getFileExtension('cpp20')).toBe('cpp');
+      expect(hackerrank.getFileExtension('java21')).toBe('java');
+      expect(hackerrank.getFileExtension('pypy3')).toBe('py');
+      expect(hackerrank.getFileExtension('mysql')).toBe('sql');
     });
   });
 

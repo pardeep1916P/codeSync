@@ -470,7 +470,45 @@ export const Options: React.FC = () => {
                 checked={store.desktopNotifications}
                 onCheckedChange={(checked) => {
                   store.setDesktopNotifications(checked);
-                  showToast(checked ? 'Desktop notifications enabled' : 'Desktop notifications disabled', 'success');
+                  if (!checked) {
+                    showToast('Desktop notifications disabled', 'success');
+                    return;
+                  }
+
+                  if (typeof chrome !== 'undefined' && chrome.notifications?.create) {
+                    const sendTestNotification = () => {
+                      const iconUrl = typeof chrome.runtime?.getURL === 'function'
+                        ? chrome.runtime.getURL('icon-128.png')
+                        : 'icon-128.png';
+                      chrome.notifications.create(`test_${Date.now()}`, {
+                        type: 'basic',
+                        iconUrl,
+                        title: 'CodeSync',
+                        message: 'Desktop notifications are enabled.',
+                        priority: 1,
+                      }, () => {
+                        if (chrome.runtime?.lastError) {
+                          showToast(`Notification blocked: ${chrome.runtime.lastError.message}`, 'error');
+                        } else {
+                          showToast('Desktop notifications enabled (test sent)', 'success');
+                        }
+                      });
+                    };
+
+                    if (typeof chrome.notifications.getPermissionLevel === 'function') {
+                      chrome.notifications.getPermissionLevel((level) => {
+                        if (level === 'granted') {
+                          sendTestNotification();
+                        } else {
+                          showToast('Blocked by Chrome/OS settings. Allow notifications for Chrome.', 'error');
+                        }
+                      });
+                    } else {
+                      sendTestNotification();
+                    }
+                  } else {
+                    showToast('Desktop notifications enabled (API unavailable in this context)', 'error');
+                  }
                 }}
               />
             </div>

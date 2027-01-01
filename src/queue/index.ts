@@ -343,6 +343,40 @@ export class CommitQueue {
     return getFileExtension(language);
   }
 
+  private sendDesktopNotification(idPrefix: string, title: string, message: string, priority: 0 | 1 | 2) {
+    if (typeof chrome === 'undefined' || !chrome.notifications?.create) return;
+
+    const iconUrl = typeof chrome.runtime?.getURL === 'function'
+      ? chrome.runtime.getURL('icon-128.png')
+      : 'icon-128.png';
+
+    const dispatch = () => {
+      chrome.notifications.create(`${idPrefix}_${Date.now()}`, {
+        type: 'basic',
+        iconUrl,
+        title,
+        message,
+        priority,
+      }, () => {
+        if (chrome.runtime?.lastError) {
+          console.warn('[CodeSync:Queue] Notification failed:', chrome.runtime.lastError.message);
+        }
+      });
+    };
+
+    if (typeof chrome.notifications.getPermissionLevel === 'function') {
+      chrome.notifications.getPermissionLevel((level) => {
+        if (level === 'granted') {
+          dispatch();
+        } else {
+          console.warn('[CodeSync:Queue] Desktop notification permission is:', level);
+        }
+      });
+    } else {
+      dispatch();
+    }
+  }
+
   private notifySyncResult(problemTitle: string, success: boolean, errorMessage?: string) {
     if (typeof chrome !== 'undefined') {
       if (chrome.runtime && chrome.runtime.sendMessage) {
@@ -355,23 +389,19 @@ export class CommitQueue {
       }
 
       storage.getSettings().then((settings) => {
-        if (settings.desktopNotifications && chrome.notifications && chrome.notifications.create) {
-          const iconUrl = typeof chrome.runtime?.getURL === 'function' 
-            ? chrome.runtime.getURL('icon-128.png') 
-            : 'icon-128.png';
-          chrome.notifications.create(`sync_${Date.now()}`, {
-            type: 'basic',
-            iconUrl,
-            title: success ? 'CodeSync - Sync Success' : 'CodeSync - Sync Failed',
-            message: success 
+        if (settings.desktopNotifications) {
+          this.sendDesktopNotification(
+            'sync',
+            success ? 'CodeSync - Sync Success' : 'CodeSync - Sync Failed',
+            success
               ? `Successfully synced "${problemTitle}" to GitHub!`
               : `Failed to sync "${problemTitle}": ${errorMessage || 'Unknown error'}`,
-            priority: 2
-          }, () => {
-            // Silent notification callback
-          });
+            2
+          );
         }
-      }).catch(() => {});
+      }).catch((err) => {
+        console.warn('[CodeSync:Queue] Failed to read settings for sync notification:', err);
+      });
     }
   }
 
@@ -387,21 +417,17 @@ export class CommitQueue {
       }
 
       storage.getSettings().then((settings) => {
-        if (settings.desktopNotifications && chrome.notifications && chrome.notifications.create) {
-          const iconUrl = typeof chrome.runtime?.getURL === 'function' 
-            ? chrome.runtime.getURL('icon-128.png') 
-            : 'icon-128.png';
-          chrome.notifications.create(`queued_${Date.now()}`, {
-            type: 'basic',
-            iconUrl,
-            title: 'CodeSync - Submission Queued',
-            message: `"${problemTitle}" added to queue (${queueLength} pending). Sync manually or wait for auto-sync.`,
-            priority: 1
-          }, () => {
-            // Silent notification callback
-          });
+        if (settings.desktopNotifications) {
+          this.sendDesktopNotification(
+            'queued',
+            'CodeSync - Submission Queued',
+            `"${problemTitle}" added to queue (${queueLength} pending). Sync manually or wait for auto-sync.`,
+            1
+          );
         }
-      }).catch(() => {});
+      }).catch((err) => {
+        console.warn('[CodeSync:Queue] Failed to read settings for queue notification:', err);
+      });
     }
   }
 }
