@@ -6,7 +6,7 @@
 | ID | Task | Owner | Priority | Status | Blockers / Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | T-01 | Checkout branch & refine `.agent/`, `requirements/`, validation script (inspired by FormaUI) | Agent | High | **Done** | Zero `src/`/`public/`/`package.json` edits |
-| T-02 | Implement **Codeforces** capture, real source code extraction, dedup ID, historical guard, contest hold-back, tests | Agent | High | **Implemented (live QA pending)** | Needs an accepted submission from a signed-in browser |
+| T-02 | Implement **Codeforces** capture, real source code extraction, dedup ID, historical guard, contest hold-back, tests | Agent | High | **Verified** | User live-confirmed an accepted submission on `fix/platform-integrations` |
 | T-03 | Fix **CodeChef** `normalizeDifficulty()` call, XHR interception, real code extraction, DOM fallback, historical guard | Agent | High | **Verified** | User live-confirmed working on `fix/platform-integrations` |
 | T-04 | Implement **HackerRank** interception, handler, difficulty normalization, real code extraction, dedup, tests | Agent | High | **Implemented (live QA pending)** | See `requirements/02-platforms/HACKERRANK.md` |
 | T-05 | Implement **GeeksforGeeks** interception, handler, difficulty normalization, language map expansion, real code extraction, dedup, tests | Agent | High | **Verified** | User live-confirmed working on `fix/platform-integrations` |

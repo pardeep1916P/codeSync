@@ -14,6 +14,6 @@ Use this matrix when fixing and verifying non-LeetCode platforms. Do not promote
 | Historical guard (`syncHistoricalOnView`) | ✅ | ✅ | ✅ | ✅ | N/A (live capture only) |
 | Problem metadata (title, slug, tags, desc) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Vitest unit tests passing | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Live manual browser QA completed | ✅ (user baseline) | ❌ | ✅ (user) | ❌ | ✅ (user) |
+| Live manual browser QA completed | ✅ (user baseline) | ✅ (user) | ✅ (user) | ❌ | ✅ (user) |
 
 Legend: `✅` verified/present · `⚠️` partial/unverified · `❌` missing or broken

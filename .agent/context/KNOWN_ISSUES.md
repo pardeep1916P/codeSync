@@ -12,7 +12,7 @@
 6. **HackerRank live QA pending** — adapter, XHR/fetch interception on `/rest/contests/{contest}/challenges/{slug}/submissions`, challenge metadata pre-cache/fetch, historical guard, language/difficulty normalization, and unit tests are now implemented; awaiting live Chrome Accepted-submission verification (confirming exact `model.status`, `model.code`, and `model.created_at` fields).
 7. **GeeksforGeeks live capture — RESOLVED & VERIFIED** — live submission capture via `practiceapiorigin.geeksforgeeks.org/api/latest/problems/{slug}/submit/compile` and `/submission/submit/result` confirmed working end-to-end by user on `fix/platform-integrations`.
 8. **NeetCode exists only in `PlatformId` union** — no adapter, registry entry, manifest match, or interceptor exists.
-9. **Codeforces live QA pending** — not checked while signed in: the handle selector in the page header, the `submitSource` response, submit-form capture and the full sync. Signed out, `submitSource` and submission pages answer 403.
+9. **Codeforces live capture — RESOLVED & VERIFIED** — user confirmed an accepted submission syncs end-to-end. Contest hold-back, History Sync and rejected verdicts are covered by unit tests only.
 10. **`stats.json` keys solved problems by slug only** — the same slug on two platforms (e.g. `two-sum` on LeetCode and GeeksforGeeks) counts once. Changing it needs a migration of existing repositories.
 
 ## Non-code documentation / housekeeping issues

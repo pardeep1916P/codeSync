@@ -1,6 +1,6 @@
 # Platform Spec: Codeforces
 
-- **Status:** Implemented (signed-in live QA pending)
+- **Status:** Verified (user live-confirmed an accepted submission)
 - **Adapter:** `src/platforms/codeforces/` (`index.ts`, `parser.ts`, `client.ts`)
 - **Live capture:** `src/content/codeforces.ts`
 - **Last updated:** 2027-01-02
