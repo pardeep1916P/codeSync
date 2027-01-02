@@ -4,18 +4,30 @@ interface IconProps {
   className?: string;
 }
 
-export const PrivateIcon: React.FC = () => (
-  <svg role="img" aria-label="Private" className="w-4 h-4 opacity-80 fill-none stroke-current shrink-0" viewBox="0 0 24 24" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+// Repo visibility icons: thin line art with a soft tinted fill. Pass a `statusColor` so they stay readable on light themes.
+const repoIconProps = {
+  role: 'img' as const,
+  className: 'w-3.5 h-3.5 shrink-0',
+  fill: 'none',
+  viewBox: '0 0 24 24',
+  strokeWidth: 1.75,
+  strokeLinecap: 'round' as const,
+  strokeLinejoin: 'round' as const,
+};
+
+export const PrivateIcon: React.FC<{ color: string }> = ({ color }) => (
+  <svg {...repoIconProps} aria-label="Private" stroke={color}>
+    <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" />
+    <rect x="4.5" y="10.5" width="15" height="10" rx="2.5" fill={color} fillOpacity={0.15} />
+    <path d="M12 14.5v2" />
   </svg>
 );
 
-export const PublicIcon: React.FC = () => (
-  <svg role="img" aria-label="Public" className="w-4 h-4 text-emerald-500 fill-none stroke-current shrink-0" viewBox="0 0 24 24" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="12" r="10" />
-    <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
-    <path d="M2 12h20" />
+export const PublicIcon: React.FC<{ color: string }> = ({ color }) => (
+  <svg {...repoIconProps} aria-label="Public" stroke={color}>
+    <circle cx="12" cy="12" r="9" fill={color} fillOpacity={0.15} />
+    <ellipse cx="12" cy="12" rx="4" ry="9" />
+    <path d="M3.5 9h17M3.5 15h17" />
   </svg>
 );
 

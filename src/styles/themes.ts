@@ -792,6 +792,7 @@ const STATUS_COLORS = {
   history: { dark: '#c084fc', light: '#7e22ce' },
   paused: { dark: '#f97316', light: '#c2410c' },
   active: { dark: '#34d399', light: '#047857' },
+  private: { dark: '#fbbf24', light: '#b45309' },
 };
 
 /** Status color that stays readable on the theme's background. */

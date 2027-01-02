@@ -58,7 +58,11 @@ export const SyncControl: React.FC<SyncControlProps> = ({
 }) => {
   const { ref, isOpen, toggle } = usePopover();
   const hasPending = pendingCount > 0;
-  const canSync = Boolean(selectedRepo) && pendingCount > heldCount && !isSyncing;
+  const hasSyncable = pendingCount > heldCount;
+  const canSync = Boolean(selectedRepo) && hasSyncable && !isSyncing;
+  // Auto sync needs no button, except to retry solutions that are still waiting
+  const showSyncButton = !syncOnAccept || hasSyncable;
+  const isUpToDate = syncOnAccept && Boolean(selectedRepo) && !hasPending && !isSyncing;
 
   return (
     <div
@@ -96,13 +100,12 @@ export const SyncControl: React.FC<SyncControlProps> = ({
         </div>
       </div>
 
-      {/* Action Buttons */}
-      <div className="flex gap-2">
+      {showSyncButton && (
         <Button
           onClick={onManualSync}
           disabled={!canSync}
           title={!selectedRepo ? 'Choose a repository first' : !hasPending ? 'Nothing to sync' : pendingCount === heldCount ? 'Held until the contest ends' : undefined}
-          className="flex-1 py-2.5 text-xs font-bold tracking-wider uppercase border gap-2"
+          className="w-full py-2.5 text-xs font-bold tracking-wider uppercase border gap-2"
           style={{
             backgroundColor: canSync ? activeTheme.accent : activeTheme.cardBg,
             color: canSync ? activeTheme.bg : activeTheme.text,
@@ -115,9 +118,80 @@ export const SyncControl: React.FC<SyncControlProps> = ({
               <span>SYNCING_QUEUE...</span>
             </>
           ) : (
-            'TRIGGER_SYNC'
+            syncOnAccept ? 'SYNC_NOW' : 'TRIGGER_SYNC'
           )}
         </Button>
+      )}
+
+      <div className="flex gap-2">
+        {/* Collapsible Queue Dropdown */}
+        <div className="relative flex-1 min-w-0" ref={ref}>
+          <button
+            type="button"
+            onClick={toggle}
+            disabled={!hasPending}
+            aria-expanded={isOpen && hasPending}
+            className={`w-full flex items-center justify-between px-3.5 py-2.5 border rounded-xl text-xs font-semibold${hasPending ? ' hover-tint' : ''}`}
+            style={{
+              backgroundColor: activeTheme.inputBg,
+              borderColor: activeTheme.border,
+              color: hasPending ? activeTheme.textHighlight : activeTheme.text,
+            }}
+          >
+            <span className="flex items-center gap-2">
+              <span
+                aria-hidden="true"
+                className="h-1.5 w-1.5 rounded-full"
+                style={{ backgroundColor: hasPending ? statusColor(activeTheme, 'paused') : statusColor(activeTheme, 'active') }}
+              ></span>
+              <span>
+                {isUpToDate ? 'UP TO DATE' : `${pendingCount} PENDING${heldCount > 0 ? ` · ${heldCount} HELD` : ''}`}
+              </span>
+            </span>
+            {hasPending && <ChevronIcon isOpen={isOpen} />}
+          </button>
+
+          {/* Dropdown list of pending items */}
+          {isOpen && hasPending && (
+            <div
+              data-popover
+              className="absolute left-0 right-0 bottom-full mb-1.5 max-h-44 overflow-y-auto border rounded-xl shadow-2xl z-50 p-2 flex flex-col gap-1"
+              style={{ backgroundColor: activeTheme.bg, borderColor: activeTheme.border }}
+            >
+              {pendingSubmissions.map((sub) => (
+                <div
+                  key={sub.id}
+                  className="flex items-center justify-between gap-2 text-[11px] py-1.5 px-2.5 border rounded-xl shrink-0"
+                  style={{ backgroundColor: activeTheme.inputBg, borderColor: activeTheme.border }}
+                >
+                  <span className="min-w-0 flex flex-col">
+                    <span className="truncate" title={sub.title} style={{ color: activeTheme.textHighlight }}>
+                      {sub.title}
+                    </span>
+                    {sub.heldUntil !== undefined && (
+                      <span className="text-[10px]" title="Solutions are not published while the contest is running" style={{ color: statusColor(activeTheme, 'paused') }}>
+                        {heldLabel(sub.heldUntil)}
+                      </span>
+                    )}
+                  </span>
+                  <span className="flex items-center gap-1.5 shrink-0">
+                    {sub.lang && <span className="text-[10px] opacity-75">{sub.lang}</span>}
+                    <button
+                      type="button"
+                      onClick={() => onRemoveItemFromQueue(sub.id)}
+                      className="p-0.5 rounded hover-tint"
+                      style={{ color: activeTheme.dangerText }}
+                      title="Remove from queue"
+                      aria-label={`Remove ${sub.title} from queue`}
+                    >
+                      <CloseIcon className="w-3.5 h-3.5" />
+                    </button>
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
 
         {hasPending && (
           <button
@@ -140,73 +214,6 @@ export const SyncControl: React.FC<SyncControlProps> = ({
               <line x1="14" y1="11" x2="14" y2="17"></line>
             </svg>
           </button>
-        )}
-      </div>
-
-      {/* Collapsible Queue Dropdown */}
-      <div className="relative" ref={ref}>
-        <button
-          type="button"
-          onClick={toggle}
-          disabled={!hasPending}
-          aria-expanded={isOpen && hasPending}
-          className={`w-full flex items-center justify-between px-3.5 py-2.5 border rounded-xl text-xs font-semibold${hasPending ? ' hover-tint' : ''}`}
-          style={{
-            backgroundColor: activeTheme.inputBg,
-            borderColor: activeTheme.border,
-            color: hasPending ? activeTheme.textHighlight : activeTheme.text,
-          }}
-        >
-          <span className="flex items-center gap-2">
-            <span
-              aria-hidden="true"
-              className="h-1.5 w-1.5 rounded-full"
-              style={{ backgroundColor: hasPending ? statusColor(activeTheme, 'paused') : statusColor(activeTheme, 'active') }}
-            ></span>
-            <span>{pendingCount} PENDING{heldCount > 0 && ` · ${heldCount} HELD`}</span>
-          </span>
-          {hasPending && <ChevronIcon isOpen={isOpen} />}
-        </button>
-
-        {/* Dropdown list of pending items */}
-        {isOpen && hasPending && (
-          <div
-            data-popover
-            className="absolute left-0 right-0 bottom-full mb-1.5 max-h-44 overflow-y-auto border rounded-xl shadow-2xl z-50 p-2 flex flex-col gap-1"
-            style={{ backgroundColor: activeTheme.bg, borderColor: activeTheme.border }}
-          >
-            {pendingSubmissions.map((sub) => (
-              <div
-                key={sub.id}
-                className="flex items-center justify-between gap-2 text-[11px] py-1.5 px-2.5 border rounded-xl shrink-0"
-                style={{ backgroundColor: activeTheme.inputBg, borderColor: activeTheme.border }}
-              >
-                <span className="min-w-0 flex flex-col">
-                  <span className="truncate" title={sub.title} style={{ color: activeTheme.textHighlight }}>
-                    {sub.title}
-                  </span>
-                  {sub.heldUntil !== undefined && (
-                    <span className="text-[10px]" title="Solutions are not published while the contest is running" style={{ color: statusColor(activeTheme, 'paused') }}>
-                      {heldLabel(sub.heldUntil)}
-                    </span>
-                  )}
-                </span>
-                <span className="flex items-center gap-1.5 shrink-0">
-                  {sub.lang && <span className="text-[10px] opacity-75">{sub.lang}</span>}
-                  <button
-                    type="button"
-                    onClick={() => onRemoveItemFromQueue(sub.id)}
-                    className="p-0.5 rounded hover-tint"
-                    style={{ color: activeTheme.dangerText }}
-                    title="Remove from queue"
-                    aria-label={`Remove ${sub.title} from queue`}
-                  >
-                    <CloseIcon className="w-3.5 h-3.5" />
-                  </button>
-                </span>
-              </div>
-            ))}
-          </div>
         )}
       </div>
     </div>

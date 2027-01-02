@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Theme, tint } from '../styles/themes';
+import { Theme, statusColor, tint } from '../styles/themes';
 import { GitHubRepo } from '../github/types';
 import { ChevronIcon, PrivateIcon, PublicIcon, SpinnerIcon } from './Icons';
 import { usePopover } from './hooks';
@@ -25,6 +25,10 @@ export const RepoDropdown: React.FC<RepoDropdownProps> = ({
 }) => {
   const { ref, isOpen, toggle, close } = usePopover();
   const [query, setQuery] = useState('');
+
+  const visibilityIcon = (repo: GitHubRepo) => (repo.private
+    ? <PrivateIcon color={statusColor(activeTheme, 'private')} />
+    : <PublicIcon color={statusColor(activeTheme, 'active')} />);
 
   const boxStyle = {
     backgroundColor: activeTheme.inputBg,
@@ -71,7 +75,7 @@ export const RepoDropdown: React.FC<RepoDropdownProps> = ({
         style={boxStyle}
       >
         <span className="flex items-center gap-2 min-w-0">
-          {selected && (selected.private ? <PrivateIcon /> : <PublicIcon />)}
+          {selected && visibilityIcon(selected)}
           <span className={`truncate ${selectedRepo ? '' : 'opacity-75'}`}>{selectedRepo ?? 'Select repository...'}</span>
         </span>
         <ChevronIcon isOpen={isOpen} />
@@ -115,7 +119,7 @@ export const RepoDropdown: React.FC<RepoDropdownProps> = ({
                     backgroundColor: isSelected ? tint(8) : 'transparent',
                   }}
                 >
-                  {repo.private ? <PrivateIcon /> : <PublicIcon />}
+                  {visibilityIcon(repo)}
                   <span className="truncate">{repo.full_name}</span>
                 </button>
               );
