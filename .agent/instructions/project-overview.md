@@ -2,7 +2,7 @@
 
 ## Identity
 
-- **Project name:** CodeSync (`codesync@1.3.0`)
+- **Project name:** CodeSync (`codesync@2.0.0`)
 - **Repository:** `https://github.com/pardeep1916P/codeSync`
 - **Live showcase:** `https://pardeep1916p.github.io/codeSync/`
 - **License:** Apache-2.0 (see root [`LICENSE`](../../LICENSE))

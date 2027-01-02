@@ -16,7 +16,7 @@ Historical phase write-ups are preserved in [`.agent/context/history/phases/`](.
 
 ## Current phase
 
-- **Phase 7 — Multi-Platform Integration Fixes & Parity (`v1.3.0`, branch `fix/platform-integrations`):**
+- **Phase 7 — Multi-Platform Integration Fixes & Parity (`v2.0.0`, branch `fix/platform-integrations`):**
   - Manifest permissions, `stats.json` multi-platform breakdown, and Options page platform activity grid are implemented.
   - Submission capture for Codeforces, CodeChef, HackerRank, and GeeksforGeeks is implemented and live-confirmed.
   - **Remaining:** The open checks listed in `.agent/context/NEXT_STEPS.md`.

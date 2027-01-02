@@ -3,7 +3,7 @@
 Text and images for the Chrome Web Store and Microsoft Edge Add-ons. Copy each block into the matching dashboard field.
 
 > [!IMPORTANT]
-> This text describes **v1.3.0**, which added live sync for Codeforces and CodeChef. Publish it together with that version or a later one.
+> This text describes **v2.0.0**, which added live sync for HackerRank and GeeksforGeeks. Publish it together with that version or a later one.
 
 ## Shared
 
@@ -12,14 +12,14 @@ Text and images for the Chrome Web Store and Microsoft Edge Add-ons. Copy each b
 Both stores read these from `public/manifest.json`, so they change only when a new package is uploaded.
 
 - **Name:** CodeSync
-- **Short description:** Sync your accepted LeetCode, Codeforces and CodeChef solutions to your own GitHub repository.
+- **Short description:** Sync your accepted LeetCode, Codeforces, CodeChef, HackerRank and GeeksforGeeks solutions to your own GitHub repository.
 
 ### Full description
 
 ```text
 Solve a problem. Get a commit.
 
-CodeSync saves your accepted solutions to your own GitHub repository as you solve them. It works with LeetCode, Codeforces and CodeChef.
+CodeSync saves your accepted solutions to your own GitHub repository as you solve them. It works with LeetCode, Codeforces, CodeChef, HackerRank and GeeksforGeeks.
 
 WHAT IT DOES
 

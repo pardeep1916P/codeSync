@@ -14,7 +14,7 @@ export const DEFAULT_NOTES: ReleaseHighlight[] = [
 ];
 
 export const RELEASE_NOTES: Record<string, ReleaseHighlight[]> = {
-  '1.3.0': [
+  '2.0.0': [
     {
       tag: 'PLATFORMS',
       title: 'Five Platforms',
@@ -28,7 +28,24 @@ export const RELEASE_NOTES: Record<string, ReleaseHighlight[]> = {
     {
       tag: 'DASHBOARD',
       title: 'Clearer Popup and Settings',
-      description: 'Repository search, a theme picker in Settings, full keyboard support and per-platform solved counts.',
+      description: 'The sync button appears only when it is needed, and the repository list shows only repositories you own.',
+    },
+  ],
+  '1.3.0': [
+    {
+      tag: 'PLATFORMS',
+      title: 'Multi-Platform Sync Expansion',
+      description: 'Live submission detection for Codeforces and CodeChef with automated rating and difficulty normalization.',
+    },
+    {
+      tag: 'METRICS',
+      title: 'Unified Stats Aggregator',
+      description: 'Integrated multi-platform statistics breakdown tracking solved problems across all supported competitive coding sites.',
+    },
+    {
+      tag: 'PERMISSIONS',
+      title: 'Expanded Platform Access',
+      description: 'Added secure host permissions and content script bridges for HackerRank, GeeksforGeeks, and Codeforces.',
     },
   ],
   '1.2.2': [

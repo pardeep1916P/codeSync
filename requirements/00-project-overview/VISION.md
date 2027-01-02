@@ -3,7 +3,7 @@
 - **Status:** Approved
 - **Last updated:** 2027-01-01
 
-CodeSync (`codesync@1.3.0`) is an open-source Manifest V3 browser extension that automatically captures and synchronizes accepted coding problem submissions from competitive programming platforms to personal GitHub repositories in real time.
+CodeSync (`codesync@2.0.0`) is an open-source Manifest V3 browser extension that automatically captures and synchronizes accepted coding problem submissions from competitive programming platforms to personal GitHub repositories in real time.
 
 ## Core principles
 

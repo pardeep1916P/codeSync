@@ -1,7 +1,7 @@
 # Current State
 
 - **Last updated:** 2027-01-02
-- **Version:** `1.3.0` (`package.json` and `public/manifest.json`)
+- **Version:** `2.0.0` (`package.json` and `public/manifest.json`)
 - **Active branch:** `fix/platform-integrations` (branched from `main` at `29c3067`; merged with `origin/main` at `c74a73b` on 2027-01-02, see [`changes/2027-01-02-merge-main-refresh-docs.md`](changes/2027-01-02-merge-main-refresh-docs.md))
 
 ## What exists and works today
