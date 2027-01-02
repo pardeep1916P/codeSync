@@ -138,7 +138,7 @@ code { font: .9em var(--mono); color: var(--hi); }
 .p-row { display: flex; justify-content: space-between; align-items: center; font-size: 9px; font-weight: 700; letter-spacing: .05em; } .p-row span:last-child { color: var(--accent); }
 .p-in { display: flex; align-items: center; gap: 9px; border: 1px solid var(--line); background: var(--input); border-radius: 12px; padding: 10px 14px; color: var(--hi); font-weight: 600; } .p-in::after { content: ""; margin-left: auto; width: 6px; height: 6px; border: solid var(--text); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg) translate(-2px, -2px); }
 .p-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
-.p-go { margin: 14px 0; text-align: center; padding: 10px; border-radius: 12px; font-weight: 700; background: var(--accent); color: var(--bg); }
+.p-done { margin-top: 14px; } .p-done::after { display: none; }
 .p-end { margin-top: auto; padding-top: 11px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; font-size: 9px; font-weight: 700; }
 
 /* where it works */
@@ -244,7 +244,7 @@ footer { border-top: 1px solid var(--line); } footer .wrap { display: flex; flex
         <div class="p-box p-user"><svg class="p-av" viewBox="0 0 44 44" fill="var(--accent)"><circle cx="22" cy="17" r="8"/><path d="M6 44c0-11 7-16 16-16s16 5 16 16z"/></svg><span><b>demo-user</b><small>GITHUB_ACTIVE</small></span><span class="p-out">LOGOUT</span></div>
         <div class="p-row" style="margin-bottom:7px"><span>TARGET_REPOSITORY</span><span>SOLVED: 128</span></div>
         <div class="p-in">demo-user/solutions</div>
-        <div class="p-box" style="margin-top:16px"><div class="p-row"><span>SYNC_STATUS</span><span>AUTO_SYNC: ACTIVE</span></div><div class="p-go">TRIGGER_SYNC</div><div class="p-in"><span class="p-dot"></span>1 PENDING</div></div>
+        <div class="p-box" style="margin-top:16px"><div class="p-row"><span>SYNC_STATUS</span><span>AUTO_SYNC: ACTIVE</span></div><div class="p-in p-done"><span class="p-dot"></span>UP TO DATE</div></div>
         <div class="p-end"><span>CODESYNC V1.3.0</span><span>check updates</span></div>
       </div>
       <div>
@@ -266,8 +266,8 @@ footer { border-top: 1px solid var(--line); } footer .wrap { display: flex; flex
             <li><svg width="26" height="26" viewBox="0 0 24 24" style="color:#ffa116"><use href="#i-leetcode"/></svg><b>LeetCode</b><span>Live and past solves</span></li>
             <li><svg width="26" height="26" viewBox="0 0 24 24"><use href="#i-codeforces"/></svg><b>Codeforces</b><span>Live</span></li>
             <li><svg width="26" height="26" viewBox="0 0 24 24" style="color:#d97706"><use href="#i-codechef"/></svg><b>CodeChef</b><span>Live</span></li>
-            <li><svg width="26" height="26" viewBox="0 0 24 24"><use href="#i-hackerrank"/></svg><b>HackerRank</b><span>Live</span></li>
-            <li><svg width="26" height="26" viewBox="0 0 24 24"><use href="#i-geeksforgeeks"/></svg><b>GeeksforGeeks</b><span>Live</span></li>
+            <li><svg width="26" height="26" viewBox="0 0 24 24" style="color:#2EC866"><use href="#i-hackerrank"/></svg><b>HackerRank</b><span>Live</span></li>
+            <li><svg width="26" height="26" viewBox="0 0 24 24" style="color:#2F8D46"><use href="#i-geeksforgeeks"/></svg><b>GeeksforGeeks</b><span>Live</span></li>
           </ul>
         </div>
         <div>
@@ -404,7 +404,7 @@ const KEYWORDS = /\b(class|public|new|for|if|return|null|int|Integer|def|in|and|
 let current = SOLUTIONS[0], layout = 'Difficulty', commits = 0, last = null;
 const solved = [];
 
-const ICON_COLOR = { leetcode: '#ffa116', codechef: '#d97706' };
+const ICON_COLOR = { leetcode: '#ffa116', codechef: '#d97706', hackerrank: '#2EC866', geeksforgeeks: '#2F8D46' };
 function icon(platform) {
   const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), u = document.createElementNS(NS, 'use');
   s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('width', 16); s.setAttribute('height', 16); s.setAttribute('aria-hidden', 'true');
