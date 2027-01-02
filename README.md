@@ -1,77 +1,123 @@
-# CodeSync
-
-<p align="center">
-  <img src="docs/assets/showcase.png" alt="CodeSync Showcase" width="550" />
-</p>
-
-<p align="center">
+<h1 align="center">
   <a href="https://pardeep1916p.github.io/codeSync/">
-    <img src="https://img.shields.io/badge/Live_Site-GitHub%20Pages-10B981?style=for-the-badge&logo=github&logoColor=white" alt="CodeSync Website" />
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/hero-dark.svg">
+      <img src="docs/assets/readme/hero-light.svg" alt="CodeSync" width="100%">
+    </picture>
   </a>
-  <a href="https://chromewebstore.google.com/detail/codesync/abdemcedoopepnjfjdbgomcandofbljd">
-    <img src="https://img.shields.io/chrome-web-store/v/abdemcedoopepnjfjdbgomcandofbljd?style=for-the-badge&logo=googlechrome&logoColor=white&label=Chrome%20Web%20Store&color=emerald" alt="Chrome Web Store" />
-  </a>
-  <a href="https://microsoftedge.microsoft.com/addons/detail/codesync/mhfhhccgklfjjgplmgkcoafobidjhhmj">
-    <img src="https://img.shields.io/github/v/release/pardeep1916P/codeSync?style=for-the-badge&logo=microsoftedge&logoColor=white&label=Edge%20Add--ons&color=blue" alt="Microsoft Edge" />
-  </a>
-  <a href="https://chromewebstore.google.com/detail/codesync/abdemcedoopepnjfjdbgomcandofbljd">
-    <img src="https://img.shields.io/badge/Brave_Browser-Compatible-orange?style=for-the-badge&logo=brave&logoColor=white" alt="Brave" />
-  </a>
-  <a href="https://github.com/pardeep1916P/codeSync/actions/workflows/release.yml">
-    <img src="https://img.shields.io/github/actions/workflow/status/pardeep1916P/codeSync/release.yml?branch=main&style=for-the-badge&label=Build%20%26%20Deploy" alt="Build Status" />
-  </a>
-  <a href="https://github.com/pardeep1916P/codeSync/releases">
-    <img src="https://img.shields.io/github/v/release/pardeep1916P/codeSync?style=for-the-badge&logo=github&color=blue&label=Release" alt="Latest Release" />
-  </a>
+</h1>
+
+<p align="center">
+  <b>Solve a problem. Get a commit.</b><br>
+  CodeSync is a browser extension that pushes your accepted solutions to your own GitHub repository as you solve them.
 </p>
 
-CodeSync is a lightweight and modern browser extension that automatically syncs your accepted coding problem submissions directly to your personal GitHub repository in real time.
+<p align="center">
+  <a href="https://chromewebstore.google.com/detail/codesync/abdemcedoopepnjfjdbgomcandofbljd"><img src="https://img.shields.io/chrome-web-store/v/abdemcedoopepnjfjdbgomcandofbljd?style=flat-square&logo=googlechrome&logoColor=white&label=Chrome%20Web%20Store&color=059669" alt="Chrome Web Store version"></a>
+  <a href="https://github.com/pardeep1916P/codeSync/releases"><img src="https://img.shields.io/github/v/release/pardeep1916P/codeSync?style=flat-square&logo=github&label=Release&color=059669" alt="Latest release"></a>
+  <a href="https://github.com/pardeep1916P/codeSync/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/pardeep1916P/codeSync/ci.yml?branch=main&style=flat-square&label=CI" alt="CI status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-059669?style=flat-square" alt="Apache 2.0 license"></a>
+</p>
 
----
+<p align="center">
+  <a href="https://chromewebstore.google.com/detail/codesync/abdemcedoopepnjfjdbgomcandofbljd"><b>Install for Chrome</b></a> ·
+  <a href="https://microsoftedge.microsoft.com/addons/detail/codesync/mhfhhccgklfjjgplmgkcoafobidjhhmj"><b>Install for Edge</b></a> ·
+  <a href="https://pardeep1916p.github.io/codeSync/">Website</a> ·
+  <a href="document.md">Developer docs</a>
+</p>
 
-<div align="center">
+## How it works
 
-## 🌐 Supported Browsers
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/flow-dark.svg">
+  <img src="docs/assets/readme/flow-light.svg" alt="Accepted solutions from LeetCode, Codeforces and CodeChef pass through CodeSync and become one commit with the solution, its README, the repository index and stats.json" width="100%">
+</picture>
 
-| Browser | Channel | Status | Version |
-| :---: | :---: | :---: | :---: |
-| <a href="https://chromewebstore.google.com/detail/codesync/abdemcedoopepnjfjdbgomcandofbljd"><img src="https://raw.githubusercontent.com/alrra/browser-logos/main/src/chrome/chrome_48x48.png" width="32" alt="Google Chrome" /><br><b>Chrome</b></a> | [Web Store](https://chromewebstore.google.com/detail/codesync/abdemcedoopepnjfjdbgomcandofbljd) | `✅ Live` | <a href="https://chromewebstore.google.com/detail/codesync/abdemcedoopepnjfjdbgomcandofbljd"><img src="https://img.shields.io/chrome-web-store/v/abdemcedoopepnjfjdbgomcandofbljd?label=version&color=emerald&style=flat-square" alt="Chrome Version" /></a> |
-| <a href="https://microsoftedge.microsoft.com/addons/detail/codesync/mhfhhccgklfjjgplmgkcoafobidjhhmj"><img src="https://raw.githubusercontent.com/alrra/browser-logos/main/src/edge/edge_48x48.png" width="32" alt="Microsoft Edge" /><br><b>Edge</b></a> | [Add-ons](https://microsoftedge.microsoft.com/addons/detail/codesync/mhfhhccgklfjjgplmgkcoafobidjhhmj) | `✅ Live` | <a href="https://microsoftedge.microsoft.com/addons/detail/codesync/mhfhhccgklfjjgplmgkcoafobidjhhmj"><img src="https://img.shields.io/github/v/release/pardeep1916P/codeSync?label=version&color=blue&style=flat-square" alt="Edge Version" /></a> |
-| <a href="https://chromewebstore.google.com/detail/codesync/abdemcedoopepnjfjdbgomcandofbljd"><img src="https://raw.githubusercontent.com/alrra/browser-logos/main/src/brave/brave_48x48.png" width="32" alt="Brave" /><br><b>Brave</b></a> | [Web Store](https://chromewebstore.google.com/detail/codesync/abdemcedoopepnjfjdbgomcandofbljd) | `✅ Supported` | <a href="https://chromewebstore.google.com/detail/codesync/abdemcedoopepnjfjdbgomcandofbljd"><img src="https://img.shields.io/chrome-web-store/v/abdemcedoopepnjfjdbgomcandofbljd?label=version&color=emerald&style=flat-square" alt="Brave Version" /></a> |
-| <a href="https://chromewebstore.google.com/detail/codesync/abdemcedoopepnjfjdbgomcandofbljd"><img src="https://raw.githubusercontent.com/alrra/browser-logos/main/src/opera/opera_48x48.png" width="32" alt="Opera" /><br><b>Opera</b></a> | [Web Store](https://chromewebstore.google.com/detail/codesync/abdemcedoopepnjfjdbgomcandofbljd) | `✅ Supported` | <a href="https://chromewebstore.google.com/detail/codesync/abdemcedoopepnjfjdbgomcandofbljd"><img src="https://img.shields.io/chrome-web-store/v/abdemcedoopepnjfjdbgomcandofbljd?label=version&color=emerald&style=flat-square" alt="Opera Version" /></a> |
+CodeSync watches for the "Accepted" verdict on the page, then queues the solution and commits it through the GitHub API. Each commit carries the time of the submission, so your contribution graph shows when you solved the problem.
 
-</div>
+## Get started
 
----
+1. **Install it** from the [Chrome Web Store](https://chromewebstore.google.com/detail/codesync/abdemcedoopepnjfjdbgomcandofbljd) or [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/codesync/mhfhhccgklfjjgplmgkcoafobidjhhmj). Brave and Opera can use the Chrome Web Store version.
+2. **Connect GitHub** from the extension popup, with OAuth or a personal access token.
+3. **Pick a repository** and solve something.
 
-## ✨ Key Features
+## What lands in your repository
 
-* **⚡ Instant Sync (<10ms Enqueue)**: Captures accepted solutions immediately on submission.
-* **🕒 Authentic Historical Timestamps**: Historical solves committed to GitHub reflect their original timestamp on your contribution graph.
-* **🌐 Multi-Platform Ready**: Support for LeetCode, Codeforces, HackerRank, GeeksforGeeks, and CodeChef.
-* **📂 Custom Repository Layouts**: Group solutions by Difficulty (`{platform}/{difficulty}/{slug}/` by default), Platform, or Flat Root.
-* **📥 Pending Commit Queue**: Review, manage, or sync submissions in bulk whenever you want.
-* **🔄 Smart Deduplication**: Automatically updates existing solutions when re-solving problems.
-* **🎨 15+ Aesthetic Themes**: Dark mode themes including AMOLED, Dracula, Tokyo Night, Cyberpunk, and Matrix.
-* **🔒 Encrypted & Private**: Secure GitHub OAuth and Personal Access Token login with AES-GCM (256-bit) encryption at rest.
+```text
+your-repo/
+├── README.md                     every problem, indexed by topic
+├── stats.json                    solved counts and your CodeSync preferences
+├── leetcode/
+│   └── Easy/
+│       └── two-sum/
+│           ├── two-sum.java      your accepted code
+│           └── README.md         statement, difficulty, tags and solution
+└── codeforces/
+    └── Easy/
+        └── codeforces-4-a/
+            ├── codeforces-4-a.cpp
+            └── README.md
+```
 
----
+That is the default layout. You can switch it in the options page:
 
-## 🚀 Quick Start
+| Layout | Path |
+| :--- | :--- |
+| Difficulty (default) | `{platform}/{difficulty}/{problem}/` |
+| Platform | `{platform}/{problem}/` |
+| Flat | `{problem}/` |
 
-1. **Install CodeSync** from the [Chrome Web Store](https://chromewebstore.google.com/detail/codesync/abdemcedoopepnjfjdbgomcandofbljd) or [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/codesync/mhfhhccgklfjjgplmgkcoafobidjhhmj).
-2. Click the extension icon and **Connect your GitHub account** via OAuth or Personal Access Token.
-3. Select your target repository and start solving problems!
+Solve the same problem in a second language and both solutions sit side by side in one folder. Solve it again in the same language and the file is updated, not duplicated.
 
----
+## Platforms
 
-## 🛠️ Developer Guide
+| Platform | Live sync | Past submissions |
+| :--- | :---: | :---: |
+| LeetCode | Yes | Yes |
+| Codeforces | Yes | No |
+| CodeChef | Yes | No |
+| HackerRank | Yes | No |
+| GeeksforGeeks | Yes | No |
 
-For local setup, architecture diagrams, testing, and CI/CD pipelines, see the [Developer Documentation](document.md).
+To bring in older LeetCode solutions, turn on **Historical Submissions Sync** in the options page and open them in your submissions tab. They are committed with their original dates.
 
----
+## Made to stay out of your way
 
-## 📄 License & Privacy
+- **Instant or on your terms.** Sync on every accepted answer, or let solutions collect in a queue and push them together.
+- **Settings that follow you.** Your layout, theme and sync preferences are saved in the repository and restored when you connect another browser.
+- **Progress at a glance.** See how many problems you have solved, broken down by platform.
 
-Licensed under the [Apache License, Version 2.0](LICENSE).  
-Read our [Privacy Policy](PRIVACY.md).
+It also comes in 40 themes:
+
+<img src="docs/assets/readme/themes.svg" alt="Previews of all 40 CodeSync themes, including AMOLED, Catppuccin, Dracula, Nord, Tokyo Night, Gruvbox, Matrix and Synthwave '84" width="100%">
+
+## Privacy and security
+
+Your solutions go from your browser to your GitHub repository, with no analytics and no CodeSync account. GitHub tokens are encrypted with AES-GCM before being saved in the browser's extension storage.
+
+OAuth sign-in passes through a small proxy that keeps the client secret out of the extension; a personal access token skips it. CodeSync needs GitHub's `repo` scope to write to the repository you choose. The [security policy](SECURITY.md) explains what the encryption does and does not protect against, and how to report a vulnerability. See also the [privacy policy](PRIVACY.md).
+
+## Build it yourself
+
+```bash
+git clone https://github.com/pardeep1916P/codeSync.git
+cd codeSync
+npm install --legacy-peer-deps
+npm run build
+```
+
+Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and select the `dist` folder.
+
+| Command | What it does |
+| :--- | :--- |
+| `npm run dev` | Rebuilds on every change, with debug logs |
+| `npm run test` | Runs the Vitest suite |
+| `npm run lint` | Runs ESLint |
+
+Built with React 18, TypeScript, Tailwind CSS, Zustand and Vite on Manifest V3. The [developer documentation](document.md) covers the architecture, OAuth setup and release pipeline.
+
+Found a bug or want another platform supported? [Open an issue](https://github.com/pardeep1916P/codeSync/issues).
+
+## License
+
+[Apache License 2.0](LICENSE)

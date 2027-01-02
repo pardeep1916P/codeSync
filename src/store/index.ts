@@ -6,6 +6,7 @@ import { GitHubOAuth } from '../github/oauth';
 import { getLocalStorage, setLocalStorage, removeLocalStorage, sendRuntimeMessage, isChromeStorageAvailable } from '../utils/chrome';
 import { getExtensionVersion } from '../utils/version';
 import { HELD_KEY, HeldSubmissions } from '../queue/contestHold';
+import { devLog, devWarn } from '../utils/logger';
 
 let isListenerRegistered = false;
 
@@ -189,9 +190,9 @@ export const useStore = create<AppState>((set, get) => ({
         isListenerRegistered = true;
         chrome.storage.onChanged.addListener((changes, areaName) => {
           if (areaName === 'local') {
-            console.log('[CodeSync:Store] chrome.storage.onChanged fired:', Object.keys(changes));
+            devLog('CodeSync:Store', 'chrome.storage.onChanged fired:', Object.keys(changes));
             if (changes.settings) {
-              console.log('[CodeSync:Store] storage.onChanged detected settings update');
+              devLog('CodeSync:Store', 'storage.onChanged detected settings update');
               storage.getSettings().then((decryptedSettings) => {
                 console.log('[CodeSync:Store] Loaded decrypted settings. commitQueue length:', decryptedSettings.commitQueue?.length);
                 const signedInElsewhere = !get().githubToken && !get().isLoading && Boolean(decryptedSettings.githubToken);
@@ -203,6 +204,8 @@ export const useStore = create<AppState>((set, get) => ({
                   syncHistoricalOnView: decryptedSettings.syncHistoricalOnView,
                   desktopNotifications: decryptedSettings.desktopNotifications,
                   folderLayout: decryptedSettings.folderLayout,
+                  theme: decryptedSettings.theme,
+                  lastSeenVersion: decryptedSettings.lastSeenVersion,
                   commitQueue: decryptedSettings.commitQueue || [],
                 });
                 // Connected from another extension page: this one still needs the profile and repositories
@@ -212,15 +215,15 @@ export const useStore = create<AppState>((set, get) => ({
               });
             }
             if (changes.codesync_is_syncing) {
-              console.log('[CodeSync:Store] isSyncing changed to:', !!changes.codesync_is_syncing.newValue);
+              devLog('CodeSync:Store', 'isSyncing changed to:', !!changes.codesync_is_syncing.newValue);
               set({ isSyncing: !!changes.codesync_is_syncing.newValue });
             }
             if (changes.codesync_solved_count) {
-              console.log('[CodeSync:Store] solvedCount changed to:', changes.codesync_solved_count.newValue);
+              devLog('CodeSync:Store', 'solvedCount changed to:', changes.codesync_solved_count.newValue);
               set({ solvedCount: changes.codesync_solved_count.newValue });
             }
             if (changes.codesync_platform_stats) {
-              console.log('[CodeSync:Store] platformStats changed to:', changes.codesync_platform_stats.newValue);
+              devLog('CodeSync:Store', 'platformStats changed to:', changes.codesync_platform_stats.newValue);
               set({ platformStats: changes.codesync_platform_stats.newValue || {} });
             }
             if (changes[HELD_KEY]) {
@@ -236,7 +239,7 @@ export const useStore = create<AppState>((set, get) => ({
       // Phase 2: Silently refresh from GitHub API in background
       if (settings.githubToken) {
         try {
-          console.log('[CodeSync:Store] Phase 2: Fetching user and repositories from GitHub API');
+          devLog('CodeSync:Store', 'Phase 2: Fetching user and repositories from GitHub API');
           const client = new GitHubClient(settings.githubToken);
           const [user, repositories] = await Promise.all([
             client.getUser(),
@@ -264,7 +267,7 @@ export const useStore = create<AppState>((set, get) => ({
             }
           }
         } catch (err) {
-          console.warn('[CodeSync:Store] Phase 2 GitHub API error:', err);
+          devWarn('CodeSync:Store', 'Phase 2 GitHub API error:', err);
           if (isAuthError(err)) {
             console.warn('[CodeSync:Store] Revoked/expired token detected');
             await get().expireSession();

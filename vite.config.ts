@@ -1,21 +1,68 @@
-import { defineConfig, type Plugin } from 'vite';
+import { build, defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'path';
 
 /**
- * Chrome loads these as classic scripts, where an `import` is a syntax error. Rolldown adds
- * one as soon as they share a module with another entry, so fail the build instead.
+ * Bundles MV3 content scripts (`content.js`, `interceptor.js`) as self-contained
+ * classic IIFE scripts so Chrome never fails on ES module `import` statements.
  */
-const selfContainedScripts = (names: string[]): Plugin => ({
-  name: 'codesync:self-contained-scripts',
-  generateBundle(_, bundle) {
-    for (const file of Object.values(bundle)) {
-      if (file.type === 'chunk' && names.includes(file.fileName) && file.imports.length > 0) {
-        this.error(`${file.fileName} must not import other chunks: ${file.imports.join(', ')}`);
+function bundleClassicContentScripts(mode: string, isProd: boolean): Plugin {
+  const classicEntries = [
+    {
+      name: 'CodeSyncContent',
+      entry: resolve(__dirname, 'src/content/index.ts'),
+      fileName: 'content.js',
+    },
+    {
+      name: 'CodeSyncInterceptor',
+      entry: resolve(__dirname, 'src/content/interceptor.ts'),
+      fileName: 'interceptor.js',
+    },
+  ];
+
+  return {
+    name: 'bundle-classic-content-scripts',
+    apply: 'build',
+    buildStart() {
+      for (const item of classicEntries) {
+        this.addWatchFile(item.entry);
       }
-    }
-  },
-});
+    },
+    async closeBundle() {
+      for (const item of classicEntries) {
+        await build({
+          configFile: false,
+          mode,
+          envDir: __dirname,
+          publicDir: false,
+          logLevel: 'warn',
+          resolve: {
+            alias: {
+              '@': resolve(__dirname, './src'),
+            },
+          },
+          build: {
+            outDir: 'dist',
+            emptyOutDir: false,
+            modulePreload: false,
+            minify: isProd,
+            lib: {
+              entry: item.entry,
+              name: item.name,
+              formats: ['iife'],
+              fileName: () => item.fileName,
+            },
+            rollupOptions: {
+              output: {
+                extend: true,
+              },
+            },
+          },
+        });
+      }
+    },
+  };
+}
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
@@ -23,7 +70,7 @@ export default defineConfig(({ mode }) => {
   const enableLogs = process.env.VITE_ENABLE_LOGS === 'true' || !isProd;
 
   return {
-    plugins: [react(), selfContainedScripts(['content.js', 'interceptor.js'])],
+    plugins: [react(), bundleClassicContentScripts(mode, isProd)],
     resolve: {
       alias: {
         '@': resolve(__dirname, './src'),
@@ -39,8 +86,6 @@ export default defineConfig(({ mode }) => {
           popup: resolve(__dirname, 'src/popup/index.html'),
           options: resolve(__dirname, 'src/options/index.html'),
           background: resolve(__dirname, 'src/background/index.ts'),
-          content: resolve(__dirname, 'src/content/index.ts'),
-          interceptor: resolve(__dirname, 'src/content/interceptor.ts'),
         },
         output: {
           ...(isProd && !enableLogs
@@ -54,8 +99,8 @@ export default defineConfig(({ mode }) => {
               }
             : {}),
           entryFileNames: (chunkInfo) => {
-            // Keep background, content, and interceptor scripts with clean static names
-            if (chunkInfo.name === 'background' || chunkInfo.name === 'content' || chunkInfo.name === 'interceptor') {
+            // Keep background service worker with a clean static name (loaded as type: "module")
+            if (chunkInfo.name === 'background') {
               return '[name].js';
             }
             return 'assets/[name]-[hash].js';

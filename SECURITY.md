@@ -2,20 +2,29 @@
 
 ## Supported Versions
 
-Security fixes are released for the latest minor version. Please update before reporting.
+Only the latest minor release line receives security fixes.
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 1.3.x   | :white_check_mark: |
-| < 1.3   | :x:                |
+| Version | Supported |
+| :--- | :--- |
+| `1.3.x` | Supported |
+| `< 1.3.0` | Not supported |
 
 ## Reporting a Vulnerability
 
-Please do not publish details of a vulnerability in a public issue.
+Please **do not** open a public issue for security vulnerabilities.
 
-1. Open the repository's **Security** tab and choose **Report a vulnerability**.
-2. If that option is not available, open an issue that only asks for a private contact, without any details.
+Instead, report vulnerabilities privately through GitHub Security Advisories:
+- **Private report**: https://github.com/pardeep1916P/codeSync/security/advisories/new
+- **Repository**: https://github.com/pardeep1916P/codeSync
 
-Include the CodeSync version, the browser, the steps to reproduce and the impact you expect. Never include a real GitHub token.
+Include:
+1. Affected extension version and browser (Chrome, Edge, Brave, etc.).
+2. Steps to reproduce or a minimal proof of concept.
+3. Expected impact (e.g., token exposure, unauthorized repo writes, script spoofing).
 
-Issues involving token storage, the OAuth flow, or code running on the supported coding sites are especially relevant.
+## Security Architecture & Known Scope
+
+- **Zero-Client-Secret OAuth**: GitHub OAuth client secrets are never bundled into the extension. Token exchanges route through the external OAuth proxy (`codesync-oauth`).
+- **Permissions**: The extension requests GitHub `repo` scope solely to commit accepted problem solutions, `README.md` indexes, and `stats.json` to the user-selected repository.
+- **Local Storage Threat Model**: GitHub tokens are stored locally in `chrome.storage.local` and obfuscated with Web Crypto AES-GCM. Because MV3 client-side extensions have no user-supplied passphrase or backend vault, local obfuscation protects against casual inspection rather than an attacker with full local access to the browser profile and extension source.
+- **Content Script Boundary**: Network interception runs in the page's `MAIN` world (`interceptor.js`) and communicates with the isolated content script (`content.js`) via `window.postMessage`.

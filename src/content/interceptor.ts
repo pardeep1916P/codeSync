@@ -2,7 +2,10 @@
 if (!(window as any).__codeSyncInjected) {
   (window as any).__codeSyncInjected = true;
 
+  const logsEnabled = !import.meta.env.PROD || import.meta.env.VITE_ENABLE_LOGS === 'true';
+
   const interceptorLog = (...args: any[]) => {
+    if (!logsEnabled) return;
     console.log('[CodeSync:Interceptor]', ...args);
     window.postMessage({
       type: 'CODESYNC_LOG',

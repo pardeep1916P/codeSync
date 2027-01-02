@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { updateReadmeTable, computeGitSha } from '../readmeTable';
+import { updateReadmeTable, computeGitSha, getPlatformName } from '../readmeTable';
 import { Problem, Submission } from '../../parser/types';
 
 describe('updateReadmeTable with topic categorization and Git SHA calculation', () => {
@@ -151,5 +151,61 @@ describe('updateReadmeTable with topic categorization and Git SHA calculation', 
   it('escapes pipes in titles', () => {
     const problem: Problem = { ...mockProblem, title: 'A | B' };
     expect(updateReadmeTable(null, problem, mockSubmission)).toContain('[A &#124; B](');
+  });
+
+  it('should detect all supported platform names from problem URLs', () => {
+    expect(getPlatformName('https://leetcode.com/problems/two-sum/')).toBe('LeetCode');
+    expect(getPlatformName('https://leetcode.cn/problems/two-sum/')).toBe('LeetCode');
+    expect(getPlatformName('https://codeforces.com/contest/1800/problem/A')).toBe('Codeforces');
+    expect(getPlatformName('https://codeforces.net/problemset/problem/1800/B')).toBe('Codeforces');
+    expect(getPlatformName('https://www.codechef.com/problems/FLOW001')).toBe('CodeChef');
+    expect(getPlatformName('https://www.hackerrank.com/challenges/solve-me-first')).toBe('HackerRank');
+    expect(getPlatformName('https://www.geeksforgeeks.org/problems/two-sum')).toBe('GeeksforGeeks');
+  });
+
+  it('should resolve platform-specific language extensions in README table links', () => {
+    const cfProblem: Problem = {
+      id: '1800A',
+      title: 'Is It a Cat?',
+      slug: 'codeforces-1800-a',
+      difficulty: 'Easy',
+      description: 'Desc',
+      tags: ['Strings'],
+      url: 'https://codeforces.com/contest/1800/problem/A',
+      platform: 'codeforces',
+    };
+    const cfSubmission: Submission = {
+      id: 'cf_1',
+      problem: cfProblem,
+      language: 'GNU C++20 (64)',
+      code: 'int main() {}',
+      timestamp: 0,
+      status: 'ACCEPTED',
+      platform: 'codeforces',
+    };
+    const cfResult = updateReadmeTable(null, cfProblem, cfSubmission, 'user/dsa', 'codeforces/Easy/codeforces-1800-a');
+    expect(cfResult).toContain('| Codeforces #1800A | [GNU C++20 (64)](./codeforces/Easy/codeforces-1800-a/codeforces-1800-a.cpp) |');
+
+    const ccProblem: Problem = {
+      id: 'FLOW001',
+      title: 'Add Two Numbers',
+      slug: 'codechef-flow001',
+      difficulty: 'Easy',
+      description: 'Desc',
+      tags: ['CodeChef'],
+      url: 'https://www.codechef.com/problems/FLOW001',
+      platform: 'codechef',
+    };
+    const ccSubmission: Submission = {
+      id: 'cc_1',
+      problem: ccProblem,
+      language: 'PYTH 3',
+      code: 'print(1)',
+      timestamp: 0,
+      status: 'ACCEPTED',
+      platform: 'codechef',
+    };
+    const ccResult = updateReadmeTable(null, ccProblem, ccSubmission, 'user/dsa', 'codechef/Easy/codechef-flow001');
+    expect(ccResult).toContain('| CodeChef #FLOW001 | [PYTH 3](./codechef/Easy/codechef-flow001/codechef-flow001.py) |');
   });
 });

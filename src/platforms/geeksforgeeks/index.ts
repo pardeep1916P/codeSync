@@ -111,7 +111,7 @@ export class GeeksforGeeksAdapter implements PlatformAdapter {
     const lang = (language || '').toLowerCase().trim();
     if (lang.includes('cpp') || lang.includes('c++')) return 'cpp';
     if (lang.includes('csharp') || lang.includes('c#')) return 'cs';
-    if (lang === 'c' || lang.startsWith('c ') || lang.includes('gcc')) return 'c';
+    if (lang === 'c' || lang.startsWith('c ') || lang.includes('gcc') || lang.includes('clang')) return 'c';
     if (lang.includes('java') && !lang.includes('javascript')) return 'java';
     if (lang.includes('python') || lang.includes('pypy') || lang === 'py') return 'py';
     if (lang.includes('javascript') || lang.includes('node') || lang === 'js') return 'js';

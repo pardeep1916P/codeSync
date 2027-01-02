@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CodeSync: solve a problem, get a commit</title>
+<meta name="description" content="CodeSync is a browser extension that saves your accepted LeetCode, Codeforces, CodeChef, HackerRank and GeeksforGeeks solutions to your own GitHub repository as you solve them.">
+<meta name="author" content="pardeep1916P">
+<link rel="canonical" href="https://pardeep1916p.github.io/codeSync/">
+<link rel="icon" type="image/png" href="./assets/store_icon_128.png">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://pardeep1916p.github.io/codeSync/">
+<meta property="og:title" content="CodeSync: solve a problem, get a commit">
+<meta property="og:description" content="Save your accepted LeetCode, Codeforces, CodeChef, HackerRank and GeeksforGeeks solutions to your own GitHub repository, automatically.">
+<meta property="og:image" content="https://pardeep1916p.github.io/codeSync/assets/social_preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #ffffff; --text: #59636e; --hi: #1f2328; --line: #d1d9e0; --accent: #047857;
+  --card: #f6f8fa; --input: #ffffff; --danger: #cf222e; --danger-bg: #cf222e14; --danger-line: #cf222e4d;
+  --sans: "Segoe UI Variable Display", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --pad: clamp(20px, 5vw, 64px);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #0d1117; --text: #9da7b3; --hi: #f0f6fc; --line: #30363d; --accent: #10b981;
+    --card: #151b23; --input: #0d1117; --danger: #fb7185; --danger-bg: #f43f5e1a; --danger-line: #f43f5e4d;
+  }
+}
+:root {
+  --l0: color-mix(in oklab, var(--hi) 7%, var(--bg));
+  --l1: color-mix(in oklab, var(--accent) 30%, var(--bg));
+  --l2: color-mix(in oklab, var(--accent) 52%, var(--bg));
+  --l3: color-mix(in oklab, var(--accent) 80%, var(--bg));
+  --l4: var(--accent);
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 1.0625rem/1.6 var(--sans); -webkit-font-smoothing: antialiased; transition: background-color .35s, color .35s; }
+h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+h1, h2, h3 { color: var(--hi); text-wrap: balance; }
+h1 { font-size: clamp(2.6rem, 6.5vw, 5.75rem); line-height: .98; letter-spacing: -.04em; font-weight: 700; }
+h2 { font-size: clamp(2rem, 4.4vw, 3.5rem); line-height: 1.04; letter-spacing: -.032em; font-weight: 700; }
+p { text-wrap: pretty; }
+a { color: var(--hi); text-decoration-color: color-mix(in oklab, var(--hi) 35%, transparent); text-underline-offset: .2em; }
+a:hover { text-decoration-color: currentColor; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+svg { display: block; flex: none; }
+.wrap { max-width: 1328px; margin: 0 auto; padding-inline: var(--pad); }
+.lead { font-size: 1.1875rem; max-width: 36em; }
+section { padding-block: clamp(72px, 10vw, 136px); scroll-margin-top: 0; }
+.skip { position: absolute; left: -999px; } .skip:focus { left: 16px; top: 16px; z-index: 9; background: var(--bg); padding: 8px 12px; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 26px; border-radius: 10px; font-weight: 600; text-decoration: none; white-space: nowrap; background: var(--accent); color: var(--bg); transition: transform .15s, background-color .35s; }
+.btn:hover { transform: translateY(-2px); } .btn:active { transform: none; }
+.btn.quiet { background: none; color: var(--hi); box-shadow: inset 0 0 0 1px var(--line); }
+
+/* header */
+header .wrap { display: flex; align-items: center; gap: 32px; height: 80px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 650; color: var(--hi); text-decoration: none; margin-right: auto; }
+.brand img { border-radius: 8px; }
+nav { display: flex; gap: 28px; } nav a { text-decoration: none; color: var(--text); } nav a:hover { color: var(--hi); }
+
+/* hero */
+.hero { padding-top: clamp(20px, 4vw, 52px); }
+.field { overflow: hidden; display: flex; justify-content: center; }
+.graph { display: grid; flex: none; touch-action: pan-y; }
+.graph i { border-radius: 18%; background: var(--l0); transition: background-color .9s, transform .9s cubic-bezier(.2, .8, .3, 1); }
+.graph .l1 { background: var(--l1); } .graph .l2 { background: var(--l2); } .graph .l3 { background: var(--l3); } .graph .l4 { background: var(--l4); }
+.graph i.hot { background: var(--accent); transform: scale(1.22); transition-duration: .08s; }
+.graph i.hot.l3, .graph i.hot.l4 { background: var(--hi); }
+.hero-copy { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: clamp(28px, 4vw, 64px); align-items: end; margin-top: clamp(40px, 6vw, 84px); }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+@media (prefers-reduced-motion: no-preference) {
+  .graph.intro i { animation: drop .6s calc(var(--c) * 14ms) cubic-bezier(.2, .8, .3, 1) backwards; }
+  @keyframes drop { from { background: var(--l0); transform: scale(.55); } }
+}
+
+/* demo */
+.demo-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 20px 48px; margin-bottom: 44px; }
+.demo { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); border: 1px solid var(--line); border-radius: 16px; background: var(--card); overflow: hidden; }
+.pane { min-width: 0; display: flex; flex-direction: column; }
+.pane + .pane { border-left: 1px solid var(--line); }
+.bar { display: flex; align-items: center; gap: 4px; min-height: 60px; padding: 0 12px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+.bar::-webkit-scrollbar { display: none; }
+.tab { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 10px; border-radius: 8px; white-space: nowrap; font-size: .9rem; }
+.tab:hover { color: var(--hi); }
+.tab[aria-pressed=true] { background: color-mix(in oklab, var(--hi) 10%, transparent); color: var(--hi); font-weight: 600; }
+.code { flex: 1; margin: 0; padding: 24px 24px 24px 0; overflow-x: auto; font: .9375rem/1.75 var(--mono); color: var(--hi); min-height: 372px; counter-reset: n; tab-size: 4; }
+.code span.ln { display: block; white-space: pre; } .code span.ln::before { counter-increment: n; content: counter(n); display: inline-block; width: 3.4em; padding-right: 1.4em; text-align: right; color: var(--text); opacity: .6; }
+.code b { font-weight: 400; color: var(--accent); }
+.foot { display: flex; align-items: center; gap: 18px; height: 96px; padding: 0 24px; border-top: 1px solid var(--line); }
+.verdict { font-weight: 600; } .verdict.ok { color: var(--accent); }
+.submit { margin-left: auto; min-height: 48px; } .submit:disabled { opacity: .55; cursor: default; transform: none; }
+.repo-name { font: 600 .9375rem var(--mono); color: var(--hi); padding-left: 12px; white-space: nowrap; }
+.layouts { margin-left: auto; display: flex; gap: 2px; }
+.commit { padding: 16px 24px; border-bottom: 1px solid var(--line); font: .875rem/1.5 var(--mono); min-height: 76px; display: flex; flex-direction: column; justify-content: center; overflow-wrap: anywhere; }
+.commit strong { color: var(--hi); font-weight: 600; }
+.tree { flex: 1; padding: 18px 24px; font: .9375rem/1.95 var(--mono); min-height: 296px; }
+.tree li { display: flex; gap: 10px; padding-left: calc(var(--d) * 22px); color: var(--text); white-space: nowrap; }
+.tree li.file { color: var(--hi); } .tree li u { text-decoration: none; margin-left: auto; color: var(--accent); font-size: .8125rem; }
+.tree li.new { animation: flash 1.6s; }
+@keyframes flash { from { background: color-mix(in oklab, var(--accent) 28%, transparent); } }
+.empty { font-family: var(--sans); max-width: 24em; white-space: normal; line-height: 1.6; }
+.mini { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 7px); gap: 2px; margin-left: auto; }
+.mini i { width: 7px; border-radius: 1.5px; } .mini .now { outline: 1px solid var(--hi); outline-offset: 1px; }
+
+/* ruled list */
+.facts { margin-top: 56px; border-top: 1px solid var(--line); }
+.facts > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px clamp(24px, 5vw, 80px); padding-block: 28px; border-bottom: 1px solid var(--line); }
+.facts dt { color: var(--hi); font-size: clamp(1.375rem, 2.2vw, 1.75rem); font-weight: 600; letter-spacing: -.02em; line-height: 1.2; }
+.facts dd { max-width: 34em; }
+code { font: .9em var(--mono); color: var(--hi); }
+
+/* themes */
+.themes { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: clamp(36px, 7vw, 104px); align-items: center; }
+.names { display: flex; flex-wrap: wrap; gap: 2px 4px; margin: 32px 0 0 -10px; }
+.names button { padding: 7px 10px; border-radius: 8px; line-height: 1.3; }
+.names button:hover { color: var(--hi); }
+.names button[aria-pressed=true] { background: var(--accent); color: var(--bg); font-weight: 600; }
+.reset { margin-top: 20px; text-decoration: underline; text-underline-offset: .2em; color: var(--hi); min-height: 40px; }
+.popup { width: 360px; max-width: 100%; height: 480px; padding: 20px; display: flex; flex-direction: column; background: var(--bg); border-radius: 14px; box-shadow: 0 0 0 1px var(--line), 0 24px 60px -18px #0008; font: 12px/1.4 var(--mono); user-select: none; transition: background-color .35s; }
+.popup > div { transition: inherit; }
+.p-top { display: flex; align-items: center; gap: 8px; padding-bottom: 14px; border-bottom: 1px solid var(--line); font-weight: 700; font-size: 13px; color: var(--hi); }
+.p-top span:first-child { color: var(--accent); } .p-top em { margin-left: auto; display: flex; gap: 6px; }
+.p-top em i { width: 26px; height: 26px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); display: grid; place-items: center; }
+.p-box { border: 1px solid var(--line); border-radius: 16px; background: var(--card); padding: 14px; }
+.p-user { display: flex; align-items: center; gap: 13px; margin: 18px 0 16px; } .p-user b { color: var(--hi); display: block; } .p-user small { color: var(--accent); font-weight: 700; font-size: 9px; letter-spacing: .05em; }
+.p-av { width: 44px; height: 44px; border-radius: 50%; background: var(--l1); overflow: hidden; }
+.p-out { margin-left: auto; font-size: 9px; font-weight: 700; padding: 7px 10px; border-radius: 12px; color: var(--danger); background: var(--danger-bg); border: 1px solid var(--danger-line); }
+.p-row { display: flex; justify-content: space-between; align-items: center; font-size: 9px; font-weight: 700; letter-spacing: .05em; } .p-row span:last-child { color: var(--accent); }
+.p-in { display: flex; align-items: center; gap: 9px; border: 1px solid var(--line); background: var(--input); border-radius: 12px; padding: 10px 14px; color: var(--hi); font-weight: 600; } .p-in::after { content: ""; margin-left: auto; width: 6px; height: 6px; border: solid var(--text); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg) translate(-2px, -2px); }
+.p-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.p-go { margin: 14px 0; text-align: center; padding: 10px; border-radius: 12px; font-weight: 700; background: var(--accent); color: var(--bg); }
+.p-end { margin-top: auto; padding-top: 11px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; font-size: 9px; font-weight: 700; }
+
+/* where it works */
+.where { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 56px clamp(36px, 7vw, 104px); margin-top: 52px; }
+.where h3 { font-size: 1.0625rem; font-weight: 600; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.where li { display: flex; align-items: center; gap: 16px; min-height: 68px; border-bottom: 1px solid var(--line); }
+.where li > :last-child { margin-left: auto; text-align: right; }
+.where b { color: var(--hi); font-size: 1.25rem; font-weight: 600; letter-spacing: -.01em; }
+.where .later b, .where .later svg { opacity: .55; }
+
+/* close */
+.close { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 40px clamp(36px, 7vw, 104px); align-items: start; }
+.steps { counter-reset: s; border-top: 1px solid var(--line); } .steps li { counter-increment: s; display: flex; gap: 20px; padding: 18px 0; border-bottom: 1px solid var(--line); } .steps li::before { content: counter(s); font: 600 1rem/1.7 var(--mono); color: var(--accent); }
+footer { border-top: 1px solid var(--line); } footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 28px; padding-block: 32px; font-size: .9375rem; } footer p { margin-right: auto; } footer a { color: var(--text); text-decoration: none; } footer a:hover { color: var(--hi); text-decoration: underline; }
+
+@media (max-width: 920px) {
+  .hero-copy, .demo, .themes, .close { grid-template-columns: minmax(0, 1fr); }
+  .pane + .pane { border-left: 0; border-top: 1px solid var(--line); }
+  .code { min-height: 0; } .popup { margin-inline: auto; order: 2; }
+}
+@media (max-width: 680px) {
+  nav { display: none; } header .wrap { height: 68px; }
+  .facts > div, .where { grid-template-columns: minmax(0, 1fr); }
+  .code, .tree { font-size: .8125rem; } .foot, .tree, .commit { padding-inline: 16px; } .tree li { padding-left: calc(var(--d) * 15px); gap: 8px; }
+  .names button { min-height: 40px; }
+  .where b { font-size: 1.125rem; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">{{ICONS}}</svg>
+
+<header>
+  <div class="wrap">
+    <a class="brand" href="./"><img src="./assets/store_icon_128.png" alt="" width="36" height="36">CodeSync</a>
+    <nav aria-label="Main">
+      <a href="#try">Try it</a>
+      <a href="#themes">Themes</a>
+      <a href="#platforms">Platforms</a>
+      <a href="https://github.com/pardeep1916P/codeSync">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero">
+    <div class="field" aria-hidden="true"><div class="graph intro" id="graph"></div></div>
+    <div class="wrap hero-copy">
+      <h1>Solve a&nbsp;problem.<br>Get&nbsp;a&nbsp;commit.</h1>
+      <div>
+        <p class="lead">CodeSync is a browser extension that saves your accepted LeetCode, Codeforces, CodeChef, HackerRank and GeeksforGeeks solutions to your own GitHub repository.</p>
+        <div class="actions">
+          <a class="btn" data-install href="https://chromewebstore.google.com/detail/codesync/abdemcedoopepnjfjdbgomcandofbljd">Add to Chrome</a>
+          <a class="btn quiet" href="#try">Try it here</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="try" style="padding-top:0">
+    <div class="wrap">
+      <div class="demo-head">
+        <h2>Go on, press Submit.</h2>
+        <p style="max-width:30em">This is a simulation, but the file paths and commit messages are the ones CodeSync writes. Try a second language, or switch the folder layout.</p>
+      </div>
+      <div class="demo">
+        <div class="pane">
+          <div class="bar" id="tabs" role="group" aria-label="Choose a solution"></div>
+          <pre class="code" id="code" tabindex="0" aria-label="Solution code"></pre>
+          <div class="foot"><span class="verdict" id="verdict" role="status">Ready to submit</span><button class="btn submit" id="submit">Submit</button></div>
+        </div>
+        <div class="pane">
+          <div class="bar"><span class="repo-name">your-repo</span><div class="layouts" id="layouts" role="group" aria-label="Folder layout"></div></div>
+          <div class="commit" id="commit" aria-live="polite"></div>
+          <ul class="tree" id="tree"></ul>
+          <div class="foot"><span id="today">No commits today</span><div class="mini graph" id="mini" aria-hidden="true"></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section style="padding-top:0">
+    <div class="wrap">
+      <h2>It does the filing, too.</h2>
+      <dl class="facts">
+        <div><dt>Dated when you solved it</dt><dd>Each commit carries the time of your submission, so your contribution graph shows the days you actually practiced.</dd></div>
+        <div><dt>One folder per problem</dt><dd>Your code sits next to a README with the problem statement. A second language joins the same folder. Solving it again updates the file.</dd></div>
+        <div><dt>An index that writes itself</dt><dd>Your repository's main README lists every problem by topic, with links to each solution.</dd></div>
+        <div><dt>Right away, or when you say so</dt><dd>Sync on every accepted answer, or let solutions wait in a queue and push them together.</dd></div>
+        <div><dt>Old LeetCode solves count</dt><dd>Turn on Historical Submissions Sync and open a past submission. It is committed with its original date.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section id="themes" style="padding-top:0">
+    <div class="wrap themes">
+      <div class="popup" role="img" aria-label="The CodeSync popup in the selected theme">
+        <div class="p-top"><span>$</span><span>codesync --status</span><em>
+          <i><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16m0 5v-5h5M3 12A9 9 0 0 1 18.500 5.800L21 8m0-5v5h-5"/></svg></i>
+          <i><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.400 1.400m11.200 11.200L19 19M5 19l1.400-1.400M17.600 6.400L19 5"/></svg></i></em></div>
+        <div class="p-box p-user"><svg class="p-av" viewBox="0 0 44 44" fill="var(--accent)"><circle cx="22" cy="17" r="8"/><path d="M6 44c0-11 7-16 16-16s16 5 16 16z"/></svg><span><b>demo-user</b><small>GITHUB_ACTIVE</small></span><span class="p-out">LOGOUT</span></div>
+        <div class="p-row" style="margin-bottom:7px"><span>TARGET_REPOSITORY</span><span>SOLVED: 128</span></div>
+        <div class="p-in">demo-user/solutions</div>
+        <div class="p-box" style="margin-top:16px"><div class="p-row"><span>SYNC_STATUS</span><span>AUTO_SYNC: ACTIVE</span></div><div class="p-go">TRIGGER_SYNC</div><div class="p-in"><span class="p-dot"></span>1 PENDING</div></div>
+        <div class="p-end"><span>CODESYNC V{{VERSION}}</span><span>check updates</span></div>
+      </div>
+      <div>
+        <h2>{{THEME_COUNT}} themes. This&nbsp;page wears them all.</h2>
+        <p class="lead" style="margin-top:18px">Pick the one that matches your editor. The extension's popup and settings change with it, and so does everything here.</p>
+        <div class="names" id="names" role="group" aria-label="Themes"></div>
+        <button class="reset" id="reset" hidden>Back to the original colors</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="platforms" style="padding-top:0">
+    <div class="wrap">
+      <h2>Where it works</h2>
+      <div class="where">
+        <div>
+          <h3>Solve on</h3>
+          <ul>
+            <li><svg width="26" height="26" viewBox="0 0 24 24" style="color:#ffa116"><use href="#i-leetcode"/></svg><b>LeetCode</b><span>Live and past solves</span></li>
+            <li><svg width="26" height="26" viewBox="0 0 24 24"><use href="#i-codeforces"/></svg><b>Codeforces</b><span>Live</span></li>
+            <li><svg width="26" height="26" viewBox="0 0 24 24" style="color:#d97706"><use href="#i-codechef"/></svg><b>CodeChef</b><span>Live</span></li>
+            <li><svg width="26" height="26" viewBox="0 0 24 24"><use href="#i-hackerrank"/></svg><b>HackerRank</b><span>Live</span></li>
+            <li><svg width="26" height="26" viewBox="0 0 24 24"><use href="#i-geeksforgeeks"/></svg><b>GeeksforGeeks</b><span>Live</span></li>
+          </ul>
+        </div>
+        <div>
+          <h3>Install in</h3>
+          <ul>
+            <li><b>Chrome</b><a href="https://chromewebstore.google.com/detail/codesync/abdemcedoopepnjfjdbgomcandofbljd">Chrome Web Store</a></li>
+            <li><b>Edge</b><a href="https://microsoftedge.microsoft.com/addons/detail/codesync/mhfhhccgklfjjgplmgkcoafobidjhhmj">Edge Add-ons</a></li>
+            <li><b>Brave</b><a href="https://chromewebstore.google.com/detail/codesync/abdemcedoopepnjfjdbgomcandofbljd">Chrome Web Store</a></li>
+            <li><b>Opera</b><a href="https://chromewebstore.google.com/detail/codesync/abdemcedoopepnjfjdbgomcandofbljd">Chrome Web Store</a></li>
+            <li><b>From source</b><a href="https://github.com/pardeep1916P/codeSync#build-it-yourself">Build it yourself</a></li>
+          </ul>
+        </div>
+      </div>
+      <p class="lead" style="margin-top:56px">CodeSync is open source, with no analytics and no ads. Solutions go from your browser to your repository, and your GitHub token is encrypted before it is stored. The <a href="https://github.com/pardeep1916P/codeSync/blob/main/SECURITY.md">security policy</a> covers the details and the limits.</p>
+    </div>
+  </section>
+
+  <section style="padding-top:0">
+    <div class="wrap close">
+      <div>
+        <h2>Your next accepted answer could be your next commit.</h2>
+        <div class="actions"><a class="btn" data-install href="https://chromewebstore.google.com/detail/codesync/abdemcedoopepnjfjdbgomcandofbljd">Add to Chrome</a><a class="btn quiet" href="https://github.com/pardeep1916P/codeSync">View the code</a></div>
+      </div>
+      <ol class="steps"><li>Install CodeSync and connect your GitHub account.</li><li>Choose a repository.</li><li>Solve something.</li></ol>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>CodeSync {{VERSION}}, under the Apache License 2.0</p>
+    <a href="https://github.com/pardeep1916P/codeSync/releases">Releases</a>
+    <a href="https://github.com/pardeep1916P/codeSync/blob/main/document.md">Developer docs</a>
+    <a href="https://github.com/pardeep1916P/codeSync/issues">Report an issue</a>
+    <a href="https://github.com/pardeep1916P/codeSync/blob/main/PRIVACY.md">Privacy</a>
+  </div>
+</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---- hero graph: 7 rows, one cell per day, spelling the name ---- */
+const FONT = {
+  C: '01110 10001 10000 10000 10000 10001 01110', O: '01110 10001 10001 10001 10001 10001 01110',
+  D: '11110 10001 10001 10001 10001 10001 11110', E: '11111 10000 10000 11110 10000 10000 11111',
+  S: '01111 10000 10000 01110 00001 00001 11110', Y: '10001 10001 01010 00100 00100 00100 00100',
+  N: '10001 11001 11001 10101 10011 10011 10001',
+};
+const noise = (c, r) => { const v = Math.sin(c * 127.1 + r * 311.7) * 43758.5453; return v - Math.floor(v); };
+let drawnFor = 0;
+function drawGraph() {
+  const vw = document.documentElement.clientWidth;
+  if (vw === drawnFor) return;
+  drawnFor = vw;
+  const stacked = vw < 680, words = stacked ? ['CODE', 'SYNC'] : ['CODESYNC'];
+  const wordW = words[0].length * 6 - 1, rows = stacked ? 17 : 7;
+  const pitch = stacked ? vw / (wordW + 2) : Math.min(vw / (wordW + 6), 27);
+  let cols = Math.ceil(vw / pitch - 0.01);
+  if ((cols - wordW) % 2) cols++;
+  const left = (cols - wordW) / 2, lit = new Set();
+  words.forEach((w, i) => [...w].forEach((ch, k) => FONT[ch].split(' ').forEach((row, r) =>
+    [...row].forEach((b, c) => b === '1' && lit.add(`${left + k * 6 + c},${r + (stacked ? 1 + i * 8 : 0)}`)))));
+  const g = $('graph'), gap = pitch * 0.17;
+  g.style.cssText = `grid-template-columns:repeat(${cols},${pitch - gap}px);grid-auto-rows:${pitch - gap}px;gap:${gap}px`;
+  const frag = document.createDocumentFragment();
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const n = noise(c, r), outside = !stacked && (c < left - 2 || c > left + wordW + 1);
+    const cell = el('i', lit.has(`${c},${r}`) ? (n > 0.4 ? 'l4' : 'l3') : outside && n > 0.62 ? (n > 0.85 ? 'l2' : 'l1') : '');
+    cell.style.setProperty('--c', c);
+    frag.append(cell);
+  }
+  g.replaceChildren(frag);
+}
+drawGraph();
+addEventListener('resize', drawGraph);
+setTimeout(() => $('graph').classList.remove('intro'), 2200);
+if (!still) $('graph').addEventListener('pointermove', e => {
+  const c = e.target;
+  if (c.tagName !== 'I' || c.classList.contains('hot')) return;
+  c.classList.add('hot');
+  setTimeout(() => c.classList.remove('hot'), 260);
+});
+
+/* ---- demo: same paths, messages and update rules as src/queue/index.ts ---- */
+const SOLUTIONS = [
+  { platform: 'leetcode', title: 'Two Sum', lang: 'Java', ext: 'java', level: 'Easy', slug: 'two-sum', code:
+`class Solution {
+    public int[] twoSum(int[] nums, int target) {
+        Map<Integer, Integer> seen = new HashMap<>();
+        for (int i = 0; i < nums.length; i++) {
+            Integer j = seen.get(target - nums[i]);
+            if (j != null) return new int[] { j, i };
+            seen.put(nums[i], i);
+        }
+        return new int[0];
+    }
+}` },
+  { platform: 'leetcode', title: 'Two Sum', lang: 'Python', ext: 'py', level: 'Easy', slug: 'two-sum', code:
+`class Solution:
+    def twoSum(self, nums, target):
+        seen = {}
+        for i, n in enumerate(nums):
+            if target - n in seen:
+                return [seen[target - n], i]
+            seen[n] = i` },
+  { platform: 'codeforces', title: 'Watermelon', lang: 'C++', ext: 'cpp', level: 'Easy', slug: 'codeforces-4-a', code:
+`#include <iostream>
+using namespace std;
+
+int main() {
+    int w;
+    cin >> w;
+    bool ok = w > 2 && w % 2 == 0;
+    cout << (ok ? "YES" : "NO");
+    return 0;
+}` },
+  { platform: 'codechef', title: 'ATM', lang: 'Python', ext: 'py', level: 'Medium', slug: 'codechef-hs08test', code:
+`amount, balance = input().split()
+amount, balance = int(amount), float(balance)
+
+if amount % 5 == 0 and amount + 0.5 <= balance:
+    balance -= amount + 0.5
+
+print(f"{balance:.2f}")` },
+];
+const LAYOUTS = {
+  Difficulty: s => `${s.platform}/${s.level}/${s.slug}`,
+  Platform: s => `${s.platform}/${s.slug}`,
+  Flat: s => s.slug,
+};
+const KEYWORDS = /\b(class|public|new|for|if|return|null|int|Integer|def|in|and|self|using|namespace|bool|include|import|print)\b/;
+let current = SOLUTIONS[0], layout = 'Difficulty', commits = 0, last = null;
+const solved = [];
+
+const ICON_COLOR = { leetcode: '#ffa116', codechef: '#d97706' };
+function icon(platform) {
+  const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), u = document.createElementNS(NS, 'use');
+  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('width', 16); s.setAttribute('height', 16); s.setAttribute('aria-hidden', 'true');
+  if (ICON_COLOR[platform]) s.style.color = ICON_COLOR[platform];
+  u.setAttribute('href', `#i-${platform}`); s.append(u);
+  return s;
+}
+function showCode() {
+  $('code').replaceChildren(...current.code.split('\n').map(line => {
+    const row = el('span', 'ln');
+    line.split(KEYWORDS).forEach((part, i) => row.append(i % 2 ? el('b', '', part) : part));
+    return row;
+  }));
+  [...$('tabs').children].forEach((b, i) => b.setAttribute('aria-pressed', SOLUTIONS[i] === current));
+}
+SOLUTIONS.forEach(s => {
+  const b = el('button', 'tab');
+  b.append(icon(s.platform), `${s.title}, ${s.lang}`);
+  b.onclick = () => { current = s; showCode(); verdict('Ready to submit'); };
+  $('tabs').append(b);
+});
+Object.keys(LAYOUTS).forEach(name => {
+  const b = el('button', 'tab', name);
+  b.setAttribute('aria-pressed', name === layout);
+  b.onclick = () => { layout = name; [...$('layouts').children].forEach(x => x.setAttribute('aria-pressed', x === b)); showRepo(false); };
+  $('layouts').append(b);
+});
+function verdict(text, ok) { $('verdict').textContent = text; $('verdict').classList.toggle('ok', !!ok); }
+
+function showRepo(animate) {
+  const tree = $('tree'), msg = $('commit');
+  if (!last) {
+    msg.textContent = 'Waiting for an accepted solution';
+    tree.replaceChildren(el('li', 'empty', 'This repository is empty. Submit a solution to fill it.'));
+    return;
+  }
+  const line = el('span', '', `feat(${last.s.platform}): add solution for `);
+  line.append(el('strong', '', last.s.title));
+  msg.replaceChildren(line, el('span', '', `dated ${last.when}`));
+  const root = {};
+  const put = (path, note) => path.split('/').reduce((dir, part, i, all) => dir[part] ??= i === all.length - 1 ? { note } : {}, root);
+  for (const s of solved) {
+    const dir = LAYOUTS[layout](s), mine = s.slug === last.s.slug;
+    put(`${dir}/${s.slug}.${s.ext}`, s === last.s ? (last.again ? 'updated' : 'added') : '');
+    put(`${dir}/README.md`, mine ? (last.folderExisted ? 'updated' : 'added') : '');
+  }
+  const first = commits === 1;
+  put('README.md', first ? 'added' : 'updated');
+  put('stats.json', first ? 'added' : 'updated');
+  const out = [];
+  (function walk(dir, d) {
+    const isFile = k => 'note' in dir[k];
+    Object.keys(dir).sort((a, b) => isFile(a) - isFile(b) || a.localeCompare(b)).forEach(k => {
+      const file = isFile(k), li = el('li', file ? 'file' : '', file ? k : k + '/');
+      li.style.setProperty('--d', d);
+      if (file && dir[k].note) { li.append(el('u', '', dir[k].note)); if (animate) li.classList.add('new'); }
+      out.push(li);
+      if (!file) walk(dir[k], d + 1);
+    });
+  })(root, 0);
+  tree.replaceChildren(...out);
+}
+const WEEKS = 20, dow = new Date().getDay();
+for (let w = 0; w < WEEKS; w++) for (let r = 0; r < 7; r++) {
+  const now = w === WEEKS - 1 && r === dow, n = noise(w + 3, r + 9);
+  const c = el('i', now ? 'now' : n > 0.9 ? 'l3' : n > 0.75 ? 'l2' : n > 0.55 ? 'l1' : '');
+  if (w === WEEKS - 1 && r > dow) c.style.visibility = 'hidden';
+  $('mini').append(c);
+}
+const wait = ms => new Promise(r => setTimeout(r, still ? 0 : ms));
+$('submit').onclick = async () => {
+  const s = current, btn = $('submit');
+  btn.disabled = true;
+  verdict('Running tests');
+  await wait(650);
+  verdict('Accepted', true);
+  await wait(450);
+  const again = solved.includes(s), folderExisted = solved.some(x => x.slug === s.slug);
+  if (!again) solved.push(s);
+  commits++;
+  last = { s, again, folderExisted, when: new Date().toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) };
+  showRepo(true);
+  $('mini').querySelector('.now').className = `now l${Math.min(commits, 4)}`;
+  $('today').textContent = commits === 1 ? '1 commit today' : `${commits} commits today`;
+  btn.disabled = false;
+};
+showCode();
+showRepo(false);
+
+/* ---- themes, generated from src/styles/themes.ts ---- */
+const THEMES = {{THEMES}};
+const VARS = ['--bg', '--text', '--hi', '--line', '--accent', '--card', '--input', '--danger', '--danger-bg', '--danger-line'];
+const rootStyle = document.documentElement.style;
+function wear(theme, btn) {
+  VARS.forEach((v, i) => theme ? rootStyle.setProperty(v, theme[i + 1]) : rootStyle.removeProperty(v));
+  if (theme) {
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(theme[1].slice(i, i + 2), 16));
+    rootStyle.colorScheme = r * .3 + g * .59 + b * .11 > 140 ? 'light' : 'dark';
+  } else rootStyle.removeProperty('color-scheme');
+  [...$('names').children].forEach(x => x.setAttribute('aria-pressed', x === btn));
+  $('reset').hidden = !theme;
+}
+THEMES.forEach(t => {
+  const b = el('button', '', t[0]);
+  b.setAttribute('aria-pressed', false);
+  b.onclick = () => wear(t, b);
+  $('names').append(b);
+});
+$('reset').onclick = () => { wear(null); $('names').firstChild.focus({ preventScroll: true }); };
+
+/* ---- point the install buttons at the right store ---- */
+const ua = navigator.userAgent, phone = /Android|iPhone|iPad|Mobile/i.test(ua);
+const edge = 'https://microsoftedge.microsoft.com/addons/detail/codesync/mhfhhccgklfjjgplmgkcoafobidjhhmj';
+const setInstall = (label, href) => document.querySelectorAll('[data-install]').forEach(a => { a.textContent = label; if (href) a.href = href; });
+if (phone || /Firefox|^((?!Chrome).)*Safari/i.test(ua)) setInstall('See it on the Chrome Web Store');
+else if (/Edg\//.test(ua)) setInstall('Add to Edge', edge);
+else if (/OPR\//.test(ua)) setInstall('Add to Opera');
+else navigator.brave?.isBrave?.().then(yes => yes && setInstall('Add to Brave'));
+</script>
+</body>
+</html>

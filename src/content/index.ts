@@ -121,7 +121,12 @@ async function fetchSubmissionDetails(submissionId: string) {
     }
   `;
 
-  const response = await fetch('https://leetcode.com/graphql', {
+  const graphqlUrl =
+    typeof window !== 'undefined' && window.location?.hostname?.includes('leetcode.')
+      ? `${window.location.origin}/graphql`
+      : 'https://leetcode.com/graphql';
+
+  const response = await fetch(graphqlUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -420,7 +425,7 @@ async function handleCodeChefSubmission(data: CodeChefPayload) {
   const statementEl = document.querySelector('#problem-statement, .problem-statement, [class*="problem-statement"], .problem-description');
   const problemUrl = window.location.href.split('?')[0] || `https://www.codechef.com/problems/${problemCode}`;
   const description = statementEl
-    ? htmlToMarkdown(statementEl.innerHTML)
+    ? htmlToMarkdown(statementEl.innerHTML, window.location.origin)
     : `# ${problemTitle}\n\n[CodeChef Problem Link](${problemUrl})`;
 
   // Extract real difficulty rating/label from CodeChef DOM when interceptor didn't supply it

@@ -1,5 +1,18 @@
 import { Problem, Submission } from '../parser/types';
 import { getFileExtension, getLanguageDisplayName } from '../utils/languages';
+import { getAllPlatforms, getPlatformForUrl } from '../platforms/registry';
+
+export function resolveFileExtension(language: string, platform?: string, problemUrl?: string): string {
+  const normalizedPlatform = platform?.toLowerCase().trim();
+  const adapter = normalizedPlatform
+    ? getAllPlatforms().find(a => a.id === normalizedPlatform)
+    : (problemUrl ? getPlatformForUrl(problemUrl) : null);
+  if (adapter) {
+    const ext = adapter.getFileExtension(language);
+    if (ext && ext !== 'txt') return ext;
+  }
+  return getFileExtension(language);
+}
 
 const PLATFORM_HOSTS: [pattern: RegExp, name: string][] = [
   [/leetcode\.(com|cn)/i, 'LeetCode'],
@@ -44,10 +57,11 @@ export function updateReadmeTable(
   problem: Problem,
   submission: Submission,
   repoName?: string,
-  problemFolder?: string
+  problemFolder?: string,
+  fileExtension?: string
 ): string {
   const platform = getPlatformName(problem.url);
-  const fileExt = getFileExtension(submission.language);
+  const fileExt = fileExtension || resolveFileExtension(submission.language, submission.platform || problem.platform, problem.url);
   const basePath = problemFolder ? problemFolder.replace(/^\.?\/*/, '') : problem.slug;
   const solutionPath = `./${basePath}/${problem.slug}.${fileExt}`;
   const problemUrl = problem.url || `https://leetcode.com/problems/${problem.slug}/`;

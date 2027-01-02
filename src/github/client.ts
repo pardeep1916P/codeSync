@@ -124,7 +124,7 @@ export class GitHubClient {
       const url = `/repos/${repoFullName}/contents/${path}${branch ? `?ref=${branch}` : ''}`;
       const response = await this.request<{ content: string; sha: string; encoding: string }>(url);
       
-      // Decode base64 content
+      // Decode base64 content safely as UTF-8
       const cleanBase64 = response.content.replace(/\s/g, '');
       // atob yields one character per byte; decode those bytes as UTF-8
       const bytes = Uint8Array.from(atob(cleanBase64), (char) => char.charCodeAt(0));

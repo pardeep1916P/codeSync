@@ -33,4 +33,10 @@ describe('getFileExtension', () => {
     expect(queue.getFileExtension('Bash')).toBe('sh');
     expect(queue.getFileExtension('UnknownLang')).toBe('txt');
   });
+
+  it('delegates to platform adapters when platform is specified', () => {
+    expect(queue.getFileExtension('GNU C++20 (64)', 'codeforces')).toBe('cpp');
+    expect(queue.getFileExtension('PYTH 3', 'codechef')).toBe('py');
+    expect(queue.getFileExtension('scala', 'geeksforgeeks')).toBe('scala');
+  });
 });

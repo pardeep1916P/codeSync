@@ -257,6 +257,20 @@ describe('Multi-Platform Integration & Normalization', () => {
     });
   });
 
+  describe('GeeksforGeeksAdapter', () => {
+    const gfg = new GeeksforGeeksAdapter();
+
+    it('does not misclassify languages containing the letter c as C', () => {
+      expect(gfg.getFileExtension('C')).toBe('c');
+      expect(gfg.getFileExtension('C (gcc 9.2)')).toBe('c');
+      expect(gfg.getFileExtension('C++17')).toBe('cpp');
+      expect(gfg.getFileExtension('C#')).toBe('cs');
+      expect(gfg.getFileExtension('Scala')).toBe('scala');
+      expect(gfg.getFileExtension('Clojure')).toBe('txt');
+      expect(gfg.getFileExtension('Racket')).toBe('txt');
+    });
+  });
+
   describe('Platform Registry Detection', () => {
     it('finds appropriate adapters by platform URL', () => {
       const all = getAllPlatforms();
