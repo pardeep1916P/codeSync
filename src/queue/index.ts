@@ -4,8 +4,8 @@ import { ReadmeGenerator } from '../readme';
 import { storage } from '../storage';
 import { updateReadmeTable, computeGitSha, resolveFileExtension } from './readmeTable';
 import { getLocalStorage } from '../utils/chrome';
-import { holdContestSubmissions, isHeld, readHeld } from './contestHold';
-import { devLog } from '../utils/logger';
+import { holdContestSubmissions, readHeld } from './contestHold';
+import { devLog, devWarn } from '../utils/logger';
 
 export interface SyncResult {
   success: boolean;
@@ -94,8 +94,10 @@ export class CommitQueue {
     if (settings.syncOnAccept) {
       devLog('CodeSync:Queue', 'syncOnAccept is true, triggering processQueue()');
       await this.processQueue();
-      if (isHeld(await readHeld(), submission.id)) {
-        this.notifyQueueUpdated(updatedQueue.length, submission.problem.title, true);
+      if (submission.id in await readHeld()) {
+        // Other solutions may have synced meanwhile
+        const { commitQueue } = await storage.getSettings();
+        this.notifyQueueUpdated(commitQueue.length, submission.problem.title, true);
       }
     } else {
       devLog('CodeSync:Queue', 'syncOnAccept is false, notifying queue updated with length:', updatedQueue.length);
@@ -110,7 +112,7 @@ export class CommitQueue {
    */
   processQueue(): Promise<SyncResult> {
     if (this.activeRun) {
-      console.log('[CodeSync:Queue] processQueue already in progress, scheduling another pass');
+      devLog('CodeSync:Queue', 'processQueue already in progress, scheduling another pass');
       this.rerunRequested = true;
       return this.activeRun;
     }
@@ -133,7 +135,7 @@ export class CommitQueue {
   }
 
   private async syncPending(): Promise<SyncResult> {
-    console.log('[CodeSync:Queue] processQueue started');
+    devLog('CodeSync:Queue', 'processQueue started');
 
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
       await chrome.storage.local.set({ codesync_is_syncing: true });
@@ -142,7 +144,7 @@ export class CommitQueue {
     try {
       const settings = await storage.getSettings();
       if (!settings.githubToken || !settings.selectedRepo) {
-        console.warn('[CodeSync:Queue] Cannot process queue: missing token or repo');
+        devWarn('CodeSync:Queue', 'Cannot process queue: missing token or repo');
         return {
           success: false,
           synced: 0,
@@ -155,7 +157,7 @@ export class CommitQueue {
       const pendingIds = [...settings.commitQueue];
       devLog('CodeSync:Queue', 'Pending IDs to commit:', pendingIds);
       if (pendingIds.length === 0) {
-        console.log('[CodeSync:Queue] No pending IDs in queue to commit');
+        devLog('CodeSync:Queue', 'No pending IDs in queue to commit');
         return { success: true, synced: 0 };
       }
 
@@ -174,7 +176,7 @@ export class CommitQueue {
       const { ready, held } = await holdContestSubmissions(validSubmissions);
       const heldCount = Object.keys(held).length;
       if (ready.length === 0) {
-        console.log('[CodeSync:Queue] Nothing to commit now. Held for a running contest:', heldCount);
+        devLog('CodeSync:Queue', 'Nothing to commit now. Held for a running contest:', heldCount);
         return { success: true, synced: 0, held: heldCount };
       }
 
@@ -182,7 +184,7 @@ export class CommitQueue {
       ready.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
 
       // Fetch entire repository sync context in ONE batched request (via GraphQL or parallel REST)
-      console.log('[CodeSync:Queue] Fetching sync context for repo:', repoFullName);
+      devLog('CodeSync:Queue', 'Fetching sync context for repo:', repoFullName);
       const context = await client.fetchSyncContext(repoFullName);
 
       let workingReadme = context.rootReadmeContent;
@@ -420,7 +422,7 @@ export class CommitQueue {
         priority,
       }, () => {
         if (chrome.runtime?.lastError) {
-          console.warn('[CodeSync:Queue] Notification failed:', chrome.runtime.lastError.message);
+          devWarn('CodeSync:Queue', 'Notification failed:', chrome.runtime.lastError.message);
         }
       });
     };
@@ -430,7 +432,7 @@ export class CommitQueue {
         if (level === 'granted') {
           dispatch();
         } else {
-          console.warn('[CodeSync:Queue] Desktop notification permission is:', level);
+          devWarn('CodeSync:Queue', 'Desktop notification permission is:', level);
         }
       });
     } else {
@@ -461,7 +463,7 @@ export class CommitQueue {
           );
         }
       }).catch((err) => {
-        console.warn('[CodeSync:Queue] Failed to read settings for sync notification:', err);
+        devWarn('CodeSync:Queue', 'Failed to read settings for sync notification:', err);
       });
     }
   }
@@ -489,7 +491,7 @@ export class CommitQueue {
           );
         }
       }).catch((err) => {
-        console.warn('[CodeSync:Queue] Failed to read settings for queue notification:', err);
+        devWarn('CodeSync:Queue', 'Failed to read settings for queue notification:', err);
       });
     }
   }

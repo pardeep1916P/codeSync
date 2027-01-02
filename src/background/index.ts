@@ -1,26 +1,27 @@
 import { CommitQueue } from '../queue';
 import { Submission } from '../parser/types';
 import { storage } from '../storage';
-import { devLog, isLoggingEnabled } from '../utils/logger';
+import { devLog, devWarn, isLoggingEnabled } from '../utils/logger';
+import { connectAccount } from './account';
 
 const queue = new CommitQueue();
 
-console.log('[CodeSync:Background] Service worker initialized');
+devLog('CodeSync:Background', 'Service worker initialized');
 
 // Ensure sync state lock is cleanly cleared when the service worker initializes
 if (typeof chrome !== 'undefined' && chrome.storage?.local) {
   chrome.storage.local.set({ codesync_is_syncing: false }).catch((err) => {
-    console.warn('[CodeSync:Background] Failed to clear sync lock on init:', err);
+    devWarn('CodeSync:Background', 'Failed to clear sync lock on init:', err);
   });
 }
 
 // Listen for browser / extension startup
 if (typeof chrome !== 'undefined' && chrome.runtime?.onStartup) {
   chrome.runtime.onStartup.addListener(() => {
-    console.log('[CodeSync:Background] Browser/extension startup event');
+    devLog('CodeSync:Background', 'Browser/extension startup event');
     if (chrome.storage?.local) {
       chrome.storage.local.set({ codesync_is_syncing: false }).catch((err) => {
-        console.warn('[CodeSync:Background] Failed to clear sync lock on startup:', err);
+        devWarn('CodeSync:Background', 'Failed to clear sync lock on startup:', err);
       });
     }
   });
@@ -28,7 +29,7 @@ if (typeof chrome !== 'undefined' && chrome.runtime?.onStartup) {
 
 // Listen for runtime extension installation
 chrome.runtime.onInstalled.addListener(async (details) => {
-  console.log('[CodeSync:Background] onInstalled triggered:', details?.reason, details?.previousVersion || '');
+  devLog('CodeSync:Background', 'onInstalled triggered:', details?.reason, details?.previousVersion || '');
   if (chrome.storage?.local) {
     chrome.storage.local.set({ codesync_is_syncing: false }).catch(() => {});
   }
@@ -54,7 +55,7 @@ chrome.runtime.onInstalled.addListener(async (details) => {
         '*://*.geeksforgeeks.org/*'
       ]
     });
-    console.log(`[CodeSync:Background] Found ${tabs.length} open supported platform tab(s) for script injection`);
+    devLog('CodeSync:Background', `Found ${tabs.length} open supported platform tab(s) for script injection`);
     for (const tab of tabs) {
       if (tab.id && tab.url && !tab.url.startsWith('chrome://')) {
         await chrome.scripting.executeScript({
@@ -62,22 +63,22 @@ chrome.runtime.onInstalled.addListener(async (details) => {
           world: 'MAIN',
           files: ['interceptor.js']
         }).then(() => {
-          console.log('[CodeSync:Background] Injected interceptor.js (MAIN) into tab:', tab.id, tab.url);
+          devLog('CodeSync:Background', 'Injected interceptor.js (MAIN) into tab:', tab.id, tab.url);
         }).catch((err) => {
-          console.warn('[CodeSync:Background] Failed to inject interceptor.js into tab:', tab.id, tab.url, err?.message || err);
+          devWarn('CodeSync:Background', 'Failed to inject interceptor.js into tab:', tab.id, tab.url, err?.message || err);
         });
         await chrome.scripting.executeScript({
           target: { tabId: tab.id },
           files: ['content.js']
         }).then(() => {
-          console.log('[CodeSync:Background] Injected content.js into tab:', tab.id, tab.url);
+          devLog('CodeSync:Background', 'Injected content.js into tab:', tab.id, tab.url);
         }).catch((err) => {
-          console.warn('[CodeSync:Background] Failed to inject content.js into tab:', tab.id, tab.url, err?.message || err);
+          devWarn('CodeSync:Background', 'Failed to inject content.js into tab:', tab.id, tab.url, err?.message || err);
         });
       }
     }
   } catch (err) {
-    console.warn('[CodeSync:Background] Error querying tabs onInstalled:', err);
+    devWarn('CodeSync:Background', 'Error querying tabs onInstalled:', err);
   }
 });
 
@@ -90,10 +91,10 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onUpdateAv
 
 // Listen for alarm triggers
 chrome.alarms.onAlarm.addListener((alarm) => {
-  console.log('[CodeSync:Background] Alarm triggered:', alarm.name);
+  devLog('CodeSync:Background', 'Alarm triggered:', alarm.name);
   if (alarm.name === 'process-queue-alarm') {
     storage.getSettings().then((settings) => {
-      console.log('[CodeSync:Background] process-queue-alarm syncOnAccept:', settings.syncOnAccept, 'queueLength:', settings.commitQueue?.length ?? 0);
+      devLog('CodeSync:Background', 'process-queue-alarm syncOnAccept:', settings.syncOnAccept, 'queueLength:', settings.commitQueue?.length ?? 0);
       if (settings.syncOnAccept) {
         queue.processQueue().catch((err) => {
           console.error('[CodeSync:Background] process-queue-alarm processQueue failed:', err);
@@ -133,7 +134,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   if (message.action === 'ENQUEUE_SUBMISSION') {
     const submission = message.payload as Submission;
-    console.log('[CodeSync:Background] Received ENQUEUE_SUBMISSION:', {
+    devLog('CodeSync:Background', 'Received ENQUEUE_SUBMISSION:', {
       id: submission?.id,
       platform: submission?.platform || submission?.problem?.platform || 'unknown',
       title: submission?.problem?.title,
@@ -159,7 +160,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     devLog('CodeSync:Background', 'Received TRIGGER_SYNC');
     queue.processQueue()
       .then((result) => {
-        console.log('[CodeSync:Background] TRIGGER_SYNC finished:', result);
+        devLog('CodeSync:Background', 'TRIGGER_SYNC finished:', result);
         sendResponse(result);
       })
       .catch((err) => {
@@ -171,10 +172,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (message.action === 'CHECK_FOR_UPDATES') {
-    console.log('[CodeSync:Background] Received CHECK_FOR_UPDATES');
+    devLog('CodeSync:Background', 'Received CHECK_FOR_UPDATES');
     if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.requestUpdateCheck) {
       chrome.runtime.requestUpdateCheck((status, details) => {
-        console.log('[CodeSync:Background] Update check result:', status, details?.version || '');
+        devLog('CodeSync:Background', 'Update check result:', status, details?.version || '');
         if (status === 'update_available' && details?.version) {
           storage.setUpdateInfo({ version: details.version }).catch(() => {});
           sendResponse({ status: 'update_available', version: details.version });
@@ -189,7 +190,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (message.action === 'START_OAUTH_FLOW') {
-    console.log('[CodeSync:Background] Received START_OAUTH_FLOW');
+    devLog('CodeSync:Background', 'Received START_OAUTH_FLOW');
     const clientId = (message.payload?.clientId as string) || 'Ov23liu5G6Wn6s2zUBnc';
     const proxyUrl = (message.payload?.proxyUrl as string) || 'https://codesync-oauth.chaitanyacharan07.workers.dev';
     const redirectUri = typeof chrome !== 'undefined' && chrome.identity
@@ -230,7 +231,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           if (token) {
             // The popup closes as soon as the GitHub window takes focus, so it cannot be
             // relied on to receive and store the token
-            await storage.updateSettings({ githubToken: token });
+            await connectAccount(token);
             sendResponse({ success: true, token });
             return;
           }
@@ -246,7 +247,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (message.action === 'APPLY_UPDATE') {
-    console.log('[CodeSync:Background] Received APPLY_UPDATE — reloading extension');
+    devLog('CodeSync:Background', 'Received APPLY_UPDATE — reloading extension');
     storage.setUpdateInfo(null).then(() => {
       if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.reload) {
         chrome.runtime.reload();
@@ -258,6 +259,6 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
 
-  console.log('[CodeSync:Background] Unhandled message action:', message?.action);
+  devLog('CodeSync:Background', 'Unhandled message action:', message?.action);
   return false;
 });

@@ -8,7 +8,8 @@ const NOW = Date.UTC(2027, 0, 2, 12, 0, 0);
 let store: Record<string, unknown>;
 let sent: { id: string; code: string; timestamp: number; [key: string]: unknown }[];
 let submissions: CodeforcesApiSubmission[];
-let phase: string;
+let phase: string | null;
+let problemPage: string | null;
 let source: string | null;
 let pageId = 0;
 
@@ -58,6 +59,7 @@ beforeEach(() => {
   sent = [];
   submissions = [];
   phase = 'FINISHED';
+  problemPage = null;
   source = 'int main() {}';
 
   vi.stubGlobal('chrome', {
@@ -81,9 +83,10 @@ beforeEach(() => {
   });
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     const json = (body: unknown) => ({ ok: true, json: async () => body });
-    if (url.includes('/api/contest.standings')) return json({ status: 'OK', result: { contest: { phase } } });
+    if (url.includes('/api/contest.standings')) return json(phase ? { status: 'OK', result: { contest: { phase } } } : { status: 'FAILED' });
     if (url.includes('/api/')) return json({ status: 'OK', result: submissions });
     if (url.includes('/data/submitSource')) return source ? json({ source }) : { ok: false };
+    if (problemPage && url.includes('/problem/')) return { ok: true, text: async () => problemPage };
     return { ok: false };
   }));
 });
@@ -194,6 +197,22 @@ describe('CodeforcesWatcher', () => {
     await run(11 * 60_000);
     expect(sent.map((s) => s.code)).toEqual(['captured source']);
     expect(store.codesync_cf_deferred).toEqual([]);
+  });
+
+  it('holds private group solutions while the page says the contest is running', async () => {
+    const page = (state: string) => `<div class="problem-statement"><div class="header"><div class="title">A. Watermelon</div></div></div>
+      <div id="sidebar"><table class="rtable"><tr><td><span class="contest-state-phase">${state}</span></td></tr></table></div>`;
+    phase = null;
+    problemPage = page('Contest is running');
+    store.codesync_cf_captures = [capture()];
+    open('/contest/4/my', row(500, 'alice'));
+    await run(60_000);
+    expect(sent).toHaveLength(0);
+
+    problemPage = page('Finished');
+    open('/');
+    await run(11 * 60_000);
+    expect(sent.map((s) => s.id)).toEqual(['cf_500']);
   });
 
   it('uses the source the user opened in the popup', async () => {

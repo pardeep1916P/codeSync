@@ -1,4 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { extractCodeChefSubmitPayload } from '../platforms/codechef';
+import { extractGfgRequestPayload } from '../platforms/geeksforgeeks';
+import { isOnDomain } from '../utils/host';
+
 if (!(window as any).__codeSyncInjected) {
   (window as any).__codeSyncInjected = true;
 
@@ -18,71 +22,23 @@ if (!(window as any).__codeSyncInjected) {
     href: window.location.href,
     hostname: startupHost,
     detected: {
-      leetcode: startupHost.includes('leetcode.com') || startupHost.includes('leetcode.cn'),
-      codeforces: startupHost.includes('codeforces.'),
-      codechef: startupHost.includes('codechef.com'),
-      hackerrank: startupHost.includes('hackerrank.com'),
-      geeksforgeeks: startupHost.includes('geeksforgeeks.org'),
+      leetcode: isOnDomain(startupHost, 'leetcode.com', 'leetcode.cn'),
+      codeforces: isOnDomain(startupHost, 'codeforces.com', 'codeforces.net'),
+      codechef: isOnDomain(startupHost, 'codechef.com'),
+      hackerrank: isOnDomain(startupHost, 'hackerrank.com'),
+      geeksforgeeks: isOnDomain(startupHost, 'geeksforgeeks.org'),
     },
   });
 
-  if (startupHost.includes('codechef.com')) {
+  if (isOnDomain(startupHost, 'codechef.com')) {
     interceptorLog('[CodeChef] Page detected — monitoring /api/ide/submit (XHR & fetch) and language maps');
   }
-  if (startupHost.includes('hackerrank.com')) {
+  if (isOnDomain(startupHost, 'hackerrank.com')) {
     interceptorLog('[HackerRank] Page detected — monitoring /rest/contests/.../challenges/.../submissions');
   }
-  if (startupHost.includes('geeksforgeeks.org')) {
+  if (isOnDomain(startupHost, 'geeksforgeeks.org')) {
     interceptorLog('[GFG] Page detected — monitoring /api/latest/problems/.../submit/compile & submit/result');
   }
-
-  const parseGfgBody = (body: unknown): { code: string; lang: string; submissionId: string } => {
-    const empty = { code: '', lang: '', submissionId: '' };
-    if (!body) return empty;
-    const pick = (obj: Record<string, any>) => ({
-      code: String(obj.user_code ?? obj.code ?? obj.source_code ?? ''),
-      lang: String(obj.language ?? obj.lang ?? obj.language_code ?? ''),
-      submissionId: String(obj.submission_id ?? obj.submissionId ?? ''),
-    });
-    if (typeof body === 'string') {
-      const trimmed = body.trim();
-      if (!trimmed) return empty;
-      if (trimmed.startsWith('{')) {
-        try {
-          const parsed = JSON.parse(trimmed);
-          if (parsed && typeof parsed === 'object') return pick(parsed);
-        } catch {
-          return empty;
-        }
-      }
-      try {
-        const params = new URLSearchParams(trimmed);
-        return {
-          code: params.get('user_code') || params.get('code') || params.get('source_code') || '',
-          lang: params.get('language') || params.get('lang') || params.get('language_code') || '',
-          submissionId: params.get('submission_id') || params.get('submissionId') || '',
-        };
-      } catch {
-        return empty;
-      }
-    }
-    if (typeof URLSearchParams !== 'undefined' && body instanceof URLSearchParams) {
-      return {
-        code: body.get('user_code') || body.get('code') || body.get('source_code') || '',
-        lang: body.get('language') || body.get('lang') || body.get('language_code') || '',
-        submissionId: body.get('submission_id') || body.get('submissionId') || '',
-      };
-    }
-    if (typeof FormData !== 'undefined' && body instanceof FormData) {
-      return {
-        code: String(body.get('user_code') ?? body.get('code') ?? body.get('source_code') ?? ''),
-        lang: String(body.get('language') ?? body.get('lang') ?? body.get('language_code') ?? ''),
-        submissionId: String(body.get('submission_id') ?? body.get('submissionId') ?? ''),
-      };
-    }
-    if (typeof body === 'object') return pick(body as Record<string, any>);
-    return empty;
-  };
 
   if (!(window as any).__codeSyncGfgSubmissions) {
     (window as any).__codeSyncGfgSubmissions = {};
@@ -93,58 +49,6 @@ if (!(window as any).__codeSyncInjected) {
   if (!(window as any).__codeSyncCcLanguages) {
     (window as any).__codeSyncCcLanguages = {};
   }
-
-  const parseCodeChefBody = (body: unknown): { code: string; lang: string; problemCode: string; contestCode: string } => {
-    const empty = { code: '', lang: '', problemCode: '', contestCode: '' };
-    if (!body) return empty;
-    const pick = (obj: Record<string, any>) => ({
-      code: String(obj.sourceCode ?? obj.source_code ?? obj.code ?? obj.program ?? ''),
-      lang: String(obj.language ?? obj.lang ?? obj.language_id ?? ''),
-      problemCode: String(obj.problemCode ?? obj.problem_code ?? ''),
-      contestCode: String(obj.contestCode ?? obj.contest_code ?? ''),
-    });
-    if (typeof body === 'string') {
-      const trimmed = body.trim();
-      if (!trimmed) return empty;
-      if (trimmed.startsWith('{')) {
-        try {
-          const parsed = JSON.parse(trimmed);
-          if (parsed && typeof parsed === 'object') return pick(parsed);
-        } catch {
-          return empty;
-        }
-      }
-      try {
-        const params = new URLSearchParams(trimmed);
-        return {
-          code: params.get('sourceCode') || params.get('source_code') || params.get('code') || params.get('program') || '',
-          lang: params.get('language') || params.get('lang') || params.get('language_id') || '',
-          problemCode: params.get('problemCode') || params.get('problem_code') || '',
-          contestCode: params.get('contestCode') || params.get('contest_code') || '',
-        };
-      } catch {
-        return empty;
-      }
-    }
-    if (typeof URLSearchParams !== 'undefined' && body instanceof URLSearchParams) {
-      return {
-        code: body.get('sourceCode') || body.get('source_code') || body.get('code') || body.get('program') || '',
-        lang: body.get('language') || body.get('lang') || body.get('language_id') || '',
-        problemCode: body.get('problemCode') || body.get('problem_code') || '',
-        contestCode: body.get('contestCode') || body.get('contest_code') || '',
-      };
-    }
-    if (typeof FormData !== 'undefined' && body instanceof FormData) {
-      return {
-        code: String(body.get('sourceCode') ?? body.get('source_code') ?? body.get('code') ?? body.get('program') ?? ''),
-        lang: String(body.get('language') ?? body.get('lang') ?? body.get('language_id') ?? ''),
-        problemCode: String(body.get('problemCode') ?? body.get('problem_code') ?? ''),
-        contestCode: String(body.get('contestCode') ?? body.get('contest_code') ?? ''),
-      };
-    }
-    if (typeof body === 'object') return pick(body as Record<string, any>);
-    return empty;
-  };
 
   const registerCodeChefLanguages = (json: any) => {
     const list = Array.isArray(json?.languages) ? json.languages : (Array.isArray(json) ? json : []);
@@ -172,7 +76,7 @@ if (!(window as any).__codeSyncInjected) {
     }
 
     if (method === 'POST' && url.includes('/api/ide/submit')) {
-      const reqData = parseCodeChefBody(reqBody);
+      const reqData = extractCodeChefSubmitPayload(reqBody);
       const subId = String(json.upid || json.submission_id || json.id || '');
       const resolvedLang = resolveCodeChefLang(reqData.lang || json.language || '');
       const pageCourseMatch = window.location.pathname.match(/\/practice\/course\/[^/?#]+\/([^/?#]+)\/problems\/([^/?#]+)/i);
@@ -274,17 +178,19 @@ if (!(window as any).__codeSyncInjected) {
       ? ((args[1] && args[1].method) || 'GET')
       : (args[0] instanceof Request ? args[0].method : ((args[1] && args[1].method) || 'GET'));
     const rawInitBody = args[1] ? args[1].body : undefined;
-    let gfgReqBodyPromise: Promise<string | undefined> | null = null;
+    // `fetch(new Request(url, { body }))`: the body can only be read before the request is sent
+    let requestBodyPromise: Promise<string | undefined> | null = null;
     if (
-      window.location.hostname.includes('geeksforgeeks.org') &&
       rawInitBody === undefined &&
       args[0] instanceof Request &&
-      (reqUrl.includes('/submit/compile') || reqUrl.includes('/submission/submit/result'))
+      ((isOnDomain(window.location.hostname, 'geeksforgeeks.org') &&
+        (reqUrl.includes('/submit/compile') || reqUrl.includes('/submission/submit/result'))) ||
+        (isOnDomain(window.location.hostname, 'codechef.com') && reqUrl.includes('/api/ide/submit')))
     ) {
       try {
-        gfgReqBodyPromise = args[0].clone().text().catch(() => undefined);
+        requestBodyPromise = args[0].clone().text().catch(() => undefined);
       } catch {
-        gfgReqBodyPromise = null;
+        requestBodyPromise = null;
       }
     }
     const response = await originalFetch(...args);
@@ -292,10 +198,10 @@ if (!(window as any).__codeSyncInjected) {
     try {
       const url = reqUrl;
       const hostname = window.location.hostname;
-      const isLeetCode = hostname.includes('leetcode.com') || hostname.includes('leetcode.cn');
-      const isCodeChef = hostname.includes('codechef.com');
-      const isHackerRank = hostname.includes('hackerrank.com');
-      const isGeeksforGeeks = hostname.includes('geeksforgeeks.org');
+      const isLeetCode = isOnDomain(hostname, 'leetcode.com', 'leetcode.cn');
+      const isCodeChef = isOnDomain(hostname, 'codechef.com');
+      const isHackerRank = isOnDomain(hostname, 'hackerrank.com');
+      const isGeeksforGeeks = isOnDomain(hostname, 'geeksforgeeks.org');
 
       // ── 1. LeetCode Interception ───────────────────────────────────────────
       if (isLeetCode) {
@@ -406,8 +312,8 @@ if (!(window as any).__codeSyncInjected) {
       // ── 2. CodeChef Fetch Interception ─────────────────────────────────────
       if (isCodeChef && (url.includes('/api/ide/submit') || url.includes('/api/ide/status/') || url.includes('/languages/'))) {
         const cloned = response.clone();
-        cloned.json().then(function(json) {
-          handleCodeChefSubmitResult(url, json, rawInitBody, reqMethod.toUpperCase(), 'fetch');
+        Promise.all([cloned.json(), requestBodyPromise || rawInitBody]).then(function([json, body]) {
+          handleCodeChefSubmitResult(url, json, body, reqMethod.toUpperCase(), 'fetch');
         }).catch(function() {});
       }
 
@@ -463,11 +369,11 @@ if (!(window as any).__codeSyncInjected) {
 
         if (submitMatch) {
           const cloned = response.clone();
-          const bodySourcePromise = gfgReqBodyPromise || Promise.resolve(rawInitBody);
+          const bodySourcePromise = requestBodyPromise || Promise.resolve(rawInitBody);
           Promise.all([cloned.json(), bodySourcePromise]).then(function([json, bodyVal]) {
             const subId = String(json?.results?.submission_id || '');
             const slug = decodeURIComponent(submitMatch[1]);
-            const reqData = parseGfgBody(bodyVal);
+            const reqData = extractGfgRequestPayload(bodyVal);
             if (subId) {
               (window as any).__codeSyncRecentGfgSubId = subId;
               (window as any).__codeSyncGfgSubmissions[subId] = {
@@ -488,9 +394,9 @@ if (!(window as any).__codeSyncInjected) {
           });
         } else if (resultMatch) {
           const cloned = response.clone();
-          const bodySourcePromise = gfgReqBodyPromise || Promise.resolve(rawInitBody);
+          const bodySourcePromise = requestBodyPromise || Promise.resolve(rawInitBody);
           Promise.all([cloned.json(), bodySourcePromise]).then(function([json, bodyVal]) {
-            const reqData = parseGfgBody(bodyVal);
+            const reqData = extractGfgRequestPayload(bodyVal);
             const subId = reqData.submissionId || String((window as any).__codeSyncRecentGfgSubId || '');
             const statusStr = String(json?.status || '');
             const viewMode = String(json?.view_mode || '');
@@ -568,10 +474,10 @@ if (!(window as any).__codeSyncInjected) {
     const methodStr = String(this._codeSyncMethod || 'GET').toUpperCase();
     const isGraphQL = urlStr.includes('/graphql') || urlStr.includes('leetcode.com/graphql');
     const isCheck = urlStr.includes('/check/');
-    const isCodeforces = window.location.hostname.includes('codeforces.');
-    const isCodeChef = window.location.hostname.includes('codechef.com');
-    const isHackerRank = window.location.hostname.includes('hackerrank.com');
-    const isGeeksforGeeks = window.location.hostname.includes('geeksforgeeks.org');
+    const isCodeforces = isOnDomain(window.location.hostname, 'codeforces.com', 'codeforces.net');
+    const isCodeChef = isOnDomain(window.location.hostname, 'codechef.com');
+    const isHackerRank = isOnDomain(window.location.hostname, 'hackerrank.com');
+    const isGeeksforGeeks = isOnDomain(window.location.hostname, 'geeksforgeeks.org');
 
     if (isGeeksforGeeks && urlStr.includes('geeksforgeeks.org/api/latest/problems/')) {
       const submitMatch = urlStr.match(/\/api\/latest\/problems\/([^/?#]+)\/submit\/compile(?:\/)?(?:[?#]|$)/i);
@@ -581,7 +487,7 @@ if (!(window as any).__codeSyncInjected) {
           try {
             const json = JSON.parse(this.responseText);
             const subId = String(json?.results?.submission_id || '');
-            const reqData = parseGfgBody(body);
+            const reqData = extractGfgRequestPayload(body);
             if (subId) {
               (window as any).__codeSyncRecentGfgSubId = subId;
               (window as any).__codeSyncGfgSubmissions[subId] = {
@@ -599,7 +505,7 @@ if (!(window as any).__codeSyncInjected) {
         this.addEventListener('load', function(this: any) {
           try {
             const json = JSON.parse(this.responseText);
-            const reqData = parseGfgBody(body);
+            const reqData = extractGfgRequestPayload(body);
             const subId = reqData.submissionId || String((window as any).__codeSyncRecentGfgSubId || '');
             const isAccepted =
               String(json?.status || '').toUpperCase() === 'SUCCESS' &&

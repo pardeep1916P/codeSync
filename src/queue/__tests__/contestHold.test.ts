@@ -103,6 +103,14 @@ describe('contest hold-back', () => {
     expect(pendingIds()).toEqual(['cc_a']);
   });
 
+  it('reports the queue as it is after the sync', async () => {
+    (store.settings as { syncOnAccept: boolean }).syncOnAccept = false;
+    await new CommitQueue().enqueue(submission('b'));
+    (store.settings as { syncOnAccept: boolean }).syncOnAccept = true;
+    await new CommitQueue().enqueue(submission('a', 'START272A'));
+    expect(messages).toContainEqual({ action: 'SUBMISSION_QUEUED', payload: { problemTitle: 'a', queueLength: 1, held: true } });
+  });
+
   it('still holds a solution that is seen again outside the contest page', async () => {
     const queue = new CommitQueue();
     await queue.enqueue(submission('a', 'START272A'));
@@ -136,7 +144,7 @@ describe('contest hold-back', () => {
 describe('end reported by the page', () => {
   const offline = () => vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
 
-  it('is used without asking the platform, and releases when the platform does not answer', async () => {
+  it('is used without asking the platform, and releases two hours later when the platform does not answer', async () => {
     offline();
     const queue = new CommitQueue();
     await queue.enqueue(submission('a', { code: 'w39', startsAt: START - HOUR, endsAt: end }));
@@ -144,7 +152,18 @@ describe('end reported by the page', () => {
     expect(fetch).not.toHaveBeenCalled();
 
     vi.setSystemTime(end + 1000);
+    expect(await queue.processQueue()).toMatchObject({ synced: 0, held: 1 });
+    vi.setSystemTime(end + 2 * HOUR);
     expect(await queue.processQueue()).toMatchObject({ synced: 1, held: 0 });
+  });
+
+  it('is checked again once it has passed, because contests can be extended', async () => {
+    const queue = new CommitQueue();
+    await queue.enqueue(submission('a', { code: 'w39', startsAt: START - HOUR, endsAt: end }));
+    vi.setSystemTime(end + 1000);
+    end += HOUR;
+    expect(await queue.processQueue()).toMatchObject({ synced: 0, held: 1 });
+    expect(store.codesync_held).toEqual({ cc_a: end });
   });
 
   it.each([
@@ -154,6 +173,7 @@ describe('end reported by the page', () => {
     offline();
     await new CommitQueue().enqueue(submission('a', contest));
     expect(commits()).toHaveLength(1);
+    expect(fetch).not.toHaveBeenCalled();
   });
 });
 

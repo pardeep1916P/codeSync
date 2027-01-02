@@ -67,7 +67,6 @@ function bundleClassicContentScripts(mode: string, isProd: boolean): Plugin {
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
   const isProd = mode === 'production';
-  const enableLogs = process.env.VITE_ENABLE_LOGS === 'true' || !isProd;
 
   return {
     plugins: [react(), bundleClassicContentScripts(mode, isProd)],
@@ -88,16 +87,6 @@ export default defineConfig(({ mode }) => {
           background: resolve(__dirname, 'src/background/index.ts'),
         },
         output: {
-          ...(isProd && !enableLogs
-            ? {
-                minify: {
-                  compress: {
-                    dropConsole: true,
-                    dropDebugger: true,
-                  },
-                },
-              }
-            : {}),
           entryFileNames: (chunkInfo) => {
             // Keep background service worker with a clean static name (loaded as type: "module")
             if (chunkInfo.name === 'background') {

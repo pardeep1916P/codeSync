@@ -32,6 +32,8 @@ export interface CodeforcesProblemPage {
   tags: string[];
   rating: number | null;
   contestName: string;
+  /** Read from the sidebar, which also covers private groups that the API does not know */
+  isContestRunning: boolean;
 }
 
 /** Source captured from the submit form at the moment the user submits it. */
@@ -311,5 +313,6 @@ export function parseCodeforcesProblemPage(doc: Document, baseUrl?: string): Cod
     tags,
     rating,
     contestName: textOf(doc.querySelector('#sidebar .rtable th a')),
+    isContestRunning: /running|testing|ид[её]т|тестиров/i.test(textOf(doc.querySelector('#sidebar .contest-state-phase'))),
   };
 }

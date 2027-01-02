@@ -20,6 +20,8 @@ import { CodeChefAdapter, parseCodeChefPageUrl } from '../platforms/codechef';
 import { HackerRankAdapter } from '../platforms/hackerrank';
 import { GeeksforGeeksAdapter } from '../platforms/geeksforgeeks';
 import { getPlatformForUrl } from '../platforms/registry';
+import { LEETCODE_CN_ORIGIN, LEETCODE_ORIGIN, leetCodeContestQuery, leetCodeServerTime } from '../platforms/contests';
+import { isOnDomain } from '../utils/host';
 
 const codeChefAdapter = new CodeChefAdapter();
 const hackerRankAdapter = new HackerRankAdapter();
@@ -96,6 +98,10 @@ function extractPageCode(): string {
   return '';
 }
 
+function getLeetCodeOrigin(): string {
+  return isOnDomain(window.location.hostname, 'leetcode.cn') ? LEETCODE_CN_ORIGIN : LEETCODE_ORIGIN;
+}
+
 // ── Fetch full LeetCode submission details when we only have an ID ─────────
 async function fetchSubmissionDetails(submissionId: string) {
   const query = `
@@ -121,12 +127,7 @@ async function fetchSubmissionDetails(submissionId: string) {
     }
   `;
 
-  const graphqlUrl =
-    typeof window !== 'undefined' && window.location?.hostname?.includes('leetcode.')
-      ? `${window.location.origin}/graphql`
-      : 'https://leetcode.com/graphql';
-
-  const response = await fetch(graphqlUrl, {
+  const response = await fetch(`${getLeetCodeOrigin()}/graphql`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -171,18 +172,18 @@ function getLeetCodeContest(): string {
 /** An empty result leaves the end open, and the queue keeps the solution back until it is known. */
 async function fetchLeetCodeContestTimes(contest: string): Promise<LocalContestTimes> {
   try {
-    const response = await fetch('https://leetcode.com/graphql', {
+    const response = await fetch(`${getLeetCodeOrigin()}/graphql`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        query: 'query contestTimes($slug: String!) { contest(titleSlug: $slug) { startTime duration } currentTimestamp }',
+        query: leetCodeContestQuery(getLeetCodeOrigin()),
         variables: { slug: contest },
       }),
     });
     const data = response.ok ? (await response.json()).data : null;
     if (!data?.contest) return {};
     const { startTime, duration } = data.contest;
-    return toLocalContestTimes(startTime, startTime + duration, data.currentTimestamp);
+    return toLocalContestTimes(startTime, startTime + duration, leetCodeServerTime(data.currentTimestamp, response.headers.get('date')));
   } catch (err) {
     warnToBackground('CodeSync:Content', 'Error fetching LeetCode contest times:', String(err));
     return {};
@@ -302,7 +303,13 @@ async function handleAcceptedSubmission(data: SubmissionData, isHistoricalEvent 
   const submission = {
     id: subId,
     platform: 'leetcode' as const,
-    ...(contest ? { contest: { code: contest, ...await fetchLeetCodeContestTimes(contest) } } : {}),
+    ...(contest ? {
+      contest: {
+        code: contest,
+        ...(getLeetCodeOrigin() === LEETCODE_CN_ORIGIN ? { origin: LEETCODE_CN_ORIGIN } : {}),
+        ...await fetchLeetCodeContestTimes(contest),
+      },
+    } : {}),
     problem: {
       id: question.questionId,
       title: question.title,
@@ -949,7 +956,7 @@ function initContentScript() {
       const hostname = window.location.hostname;
 
       // LeetCode DOM check
-      if (hostname.includes('leetcode.')) {
+      if (isOnDomain(hostname, 'leetcode.com', 'leetcode.cn')) {
         const successSelectors = [
           '[data-e2e-locator="submission-result"]',
           '.text-green-s',

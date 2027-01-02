@@ -38,6 +38,17 @@ describe('fetchContestEnd', () => {
     expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body)).variables).toEqual({ slug: 'weekly-contest-535' });
   });
 
+  it('asks leetcode.cn about its own contests and uses its response time as the clock', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(
+      JSON.stringify({ data: { contest: { startTime: now - HOUR, duration: 5400 } } }),
+      { headers: { date: new Date(NOW).toUTCString() } },
+    )));
+    expect(await fetchContestEnd('leetcode', 'weekly-contest-535', 'https://leetcode.cn')).toBe(NOW + (HOUR / 2) * 1000);
+    const [url, init] = vi.mocked(fetch).mock.calls[0];
+    expect(url).toBe('https://leetcode.cn/graphql');
+    expect(String(init?.body)).not.toContain('currentTimestamp');
+  });
+
   it('uses the time left on the server when the local clock is wrong', async () => {
     respond({ time: { start: now - 10 * HOUR, end: now - 2 * HOUR, current: now - 3 * HOUR } });
     expect(await fetchContestEnd('codechef', 'START272A')).toBe(NOW + HOUR * 1000);

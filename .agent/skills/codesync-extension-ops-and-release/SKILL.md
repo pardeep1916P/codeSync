@@ -16,7 +16,6 @@ Chrome extensions require distinct entry points bundled to separate outputs:
 ```typescript
 export default defineConfig(({ mode }) => {
   const isProd = mode === 'production';
-  const enableLogs = process.env.VITE_ENABLE_LOGS === 'true' || !isProd;
 
   return {
     build: {
@@ -28,20 +27,9 @@ export default defineConfig(({ mode }) => {
           popup: resolve(__dirname, 'src/popup/index.html'),
           options: resolve(__dirname, 'src/options/index.html'),
           background: resolve(__dirname, 'src/background/index.ts'),
-          content: resolve(__dirname, 'src/content/index.ts'),
-          interceptor: resolve(__dirname, 'src/content/interceptor.ts'),
+          // content.js and interceptor.js are built by bundleClassicContentScripts()
         },
         output: {
-          ...(isProd && !enableLogs
-            ? {
-                minify: {
-                  compress: {
-                    dropConsole: true,
-                    dropDebugger: true,
-                  },
-                },
-              }
-            : {}),
           entryFileNames: (chunkInfo) => {
             if (['background', 'content', 'interceptor'].includes(chunkInfo.name)) {
               return '[name].js'; // Fixed names required by manifest.json

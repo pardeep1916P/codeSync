@@ -194,7 +194,7 @@ export const useStore = create<AppState>((set, get) => ({
             if (changes.settings) {
               devLog('CodeSync:Store', 'storage.onChanged detected settings update');
               storage.getSettings().then((decryptedSettings) => {
-                console.log('[CodeSync:Store] Loaded decrypted settings. commitQueue length:', decryptedSettings.commitQueue?.length);
+                devLog('CodeSync:Store', 'Loaded decrypted settings. commitQueue length:', decryptedSettings.commitQueue?.length);
                 const signedInElsewhere = !get().githubToken && !get().isLoading && Boolean(decryptedSettings.githubToken);
                 set({
                   githubToken: decryptedSettings.githubToken,
@@ -269,7 +269,7 @@ export const useStore = create<AppState>((set, get) => ({
         } catch (err) {
           devWarn('CodeSync:Store', 'Phase 2 GitHub API error:', err);
           if (isAuthError(err)) {
-            console.warn('[CodeSync:Store] Revoked/expired token detected');
+            devWarn('CodeSync:Store', 'Revoked/expired token detected');
             await get().expireSession();
           } else {
             set({ error: (err as Error).message });

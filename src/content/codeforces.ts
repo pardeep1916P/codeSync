@@ -17,6 +17,7 @@ import { logToBackground, warnToBackground } from '../utils/logger';
 import {
   CodeforcesAdapter,
   CodeforcesApiSubmission,
+  CodeforcesProblemPage,
   CodeforcesProblemRef,
   fetchContestPhase,
   fetchContestSubmissions,
@@ -57,6 +58,9 @@ interface DeferredSubmission {
   code: string;
   addedAt: number;
   checkedAt: number;
+  /** Kept because the API will not know the submission later either */
+  fallback?: CodeforcesApiSubmission;
+  problemPath?: string;
 }
 
 /** Where a submission was noticed, with whatever the page already told us about it. */
@@ -232,7 +236,14 @@ export class CodeforcesWatcher {
     for (const item of deferred) {
       if (now - item.checkedAt >= DEFERRED_RETRY_MS) {
         item.checkedAt = now;
-        candidates.set(item.id, { id: item.id, contestId: item.contestId, code: item.code || undefined, live: true });
+        candidates.set(item.id, {
+          id: item.id,
+          contestId: item.contestId,
+          code: item.code || undefined,
+          live: true,
+          fallback: item.fallback,
+          problemPath: item.problemPath,
+        });
       } else {
         candidates.delete(item.id);
       }
@@ -270,6 +281,7 @@ export class CodeforcesWatcher {
             code: candidate.code || capture?.code || '',
             addedAt: now,
             checkedAt: now,
+            ...(candidate.fallback ? { fallback: candidate.fallback, problemPath: candidate.problemPath } : {}),
           });
         }
         captures = captures.filter((item) => item !== capture);
@@ -382,9 +394,20 @@ export class CodeforcesWatcher {
       return 'historical';
     }
 
-    if (mayBeInRunningContest(submission)) {
+    const isGym = Number(contestId) >= 100_000;
+    const path = candidate.problemPath || `/${isGym ? 'gym' : 'contest'}/${contestId}/problem/${index}`;
+    let page: CodeforcesProblemPage | null | undefined;
+
+    // Without an author the submission was only seen on the page, e.g. in a private group
+    const isUnverified = !submission.author?.participantType;
+    if (isUnverified || mayBeInRunningContest(submission)) {
       const phase = await fetchContestPhase(this.origin, contestId);
-      if (phase !== 'FINISHED' || submission.testset === 'PRETESTS') {
+      let isOver = phase === 'FINISHED';
+      if (phase === null && isUnverified) {
+        page = await fetchProblemPage(this.origin, path);
+        isOver = !page?.isContestRunning;
+      }
+      if (!isOver || submission.testset === 'PRETESTS') {
         logToBackground(LOG, 'Contest not finished, holding submission back:', id, phase);
         return 'deferred';
       }
@@ -399,9 +422,7 @@ export class CodeforcesWatcher {
       return 'retry';
     }
 
-    const isGym = Number(contestId) >= 100_000;
-    const path = candidate.problemPath || `/${isGym ? 'gym' : 'contest'}/${contestId}/problem/${index}`;
-    const page = await fetchProblemPage(this.origin, path);
+    page ??= await fetchProblemPage(this.origin, path);
     const title = submission.problem.name || page?.title || `Problem ${contestId}${index}`;
     const url = `https://codeforces.com${path}`;
     const apiTags = submission.problem.tags || [];

@@ -23,7 +23,7 @@ beforeAll(async () => {
   vi.stubGlobal('chrome', {
     runtime: {
       id: 'x',
-      getManifest: () => ({ version: '1.3.0' }),
+      getManifest: () => ({ version: '2.0.0' }),
       onMessage: { addListener: () => {} },
       sendMessage: (message: { action: string; payload: Submission }, done?: (r: unknown) => void) => {
         if (message.action === 'ENQUEUE_SUBMISSION') sent.push(message.payload);
@@ -64,6 +64,14 @@ describe('LeetCode', () => {
     const info = (await accepted())?.contest;
     expect(info?.code).toBe('weekly-contest-535');
     expect(Math.abs(info!.endsAt! - (Date.now() + 3_600_000))).toBeLessThan(5000);
+  });
+
+  it('asks leetcode.cn about contests on leetcode.cn', async () => {
+    visit('https://leetcode.cn/contest/weekly-contest-535/problems/two-sum/');
+    graphql({});
+    const info = (await accepted())?.contest;
+    expect(vi.mocked(fetch).mock.calls[0][0]).toBe('https://leetcode.cn/graphql');
+    expect(info).toEqual({ code: 'weekly-contest-535', origin: 'https://leetcode.cn' });
   });
 
   it('still names the contest when its end cannot be read', async () => {

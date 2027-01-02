@@ -13,6 +13,8 @@ export interface Problem {
 
 export interface ContestInfo {
   code: string;
+  /** Set when the contest is not on the platform's main site (leetcode.cn) */
+  origin?: string;
   /** Local times in ms, when the page could look them up. `endsAt` is 0 when nothing ends. */
   startsAt?: number;
   endsAt?: number;

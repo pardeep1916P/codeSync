@@ -15,7 +15,7 @@ If you want to run or test the extension locally, follow these steps:
    ```
 2. **Install Dependencies & Build**:
    ```bash
-   npm install --legacy-peer-deps
+   npm install
    npm run build
    ```
 3. **Load the Extension into Chrome**:
@@ -30,7 +30,7 @@ If you want to run or test the extension locally, follow these steps:
 
 * **`npm run dev`** — Launch Vite development build with live watch mode (full debug logging enabled in Chrome).
 * **`npm run build:dev`** — Build extension package for local development with full diagnostic logs enabled.
-* **`npm run build`** — Compile TypeScript and generate clean, minified production build with all console logging automatically stripped for store deployment.
+* **`npm run build`** — Compile TypeScript and generate clean, minified production build without diagnostic logs (only errors are logged) for store deployment.
 * **`npm run lint`** — Run ESLint checks across source tree.
 * **`npm run test`** — Execute unit tests using Vitest.
 
