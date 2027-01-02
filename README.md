@@ -103,7 +103,7 @@ OAuth sign-in passes through a small proxy that keeps the client secret out of t
 ```bash
 git clone https://github.com/pardeep1916P/codeSync.git
 cd codeSync
-npm install --legacy-peer-deps
+npm install
 npm run build
 ```
 
