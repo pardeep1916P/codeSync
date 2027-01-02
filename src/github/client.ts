@@ -109,7 +109,8 @@ export class GitHubClient {
     const maxPages = 5; // Support up to 500 repositories
 
     while (page <= maxPages) {
-      const repos = await this.request<GitHubRepo[]>(`/user/repos?per_page=${perPage}&page=${page}&sort=updated`);
+      // affiliation=owner: only repositories you own. The default also returns repos you collaborate on and org repos.
+      const repos = await this.request<GitHubRepo[]>(`/user/repos?affiliation=owner&per_page=${perPage}&page=${page}&sort=updated`);
       if (!Array.isArray(repos) || repos.length === 0) break;
       allRepos.push(...repos);
       if (repos.length < perPage) break;

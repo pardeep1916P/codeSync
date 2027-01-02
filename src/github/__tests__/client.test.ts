@@ -62,3 +62,17 @@ describe('GitHubClient.fetchSyncContext', () => {
     expect(await result).toContain('500');
   });
 });
+
+describe('GitHubClient.getRepositories', () => {
+  it('asks GitHub only for repositories the user owns', async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => reply([{ id: 1, name: 'mine', full_name: 'me/mine', private: false }]));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const repos = await new GitHubClient('t').getRepositories();
+
+    expect(repos).toHaveLength(1);
+    const url = String(fetchMock.mock.calls[0][0]);
+    expect(url).toContain('/user/repos?');
+    expect(url).toContain('affiliation=owner');
+  });
+});
