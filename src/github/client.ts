@@ -60,7 +60,7 @@ export class GitHubClient {
           let bodyText = '';
           try {
             bodyText = await response.text();
-          } catch (_) {
+          } catch {
             // Ignore response reading error
           }
 

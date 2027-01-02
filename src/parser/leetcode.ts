@@ -56,7 +56,7 @@ export class LeetCodeAdapter implements PlatformAdapter {
         timestamp: details.timestamp * 1000, // Convert to ms
         status: 'ACCEPTED',
       };
-    } catch (error) {
+    } catch {
       return null;
     }
   }

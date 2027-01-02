@@ -60,7 +60,7 @@ function trackSubmissionId(id: string): void {
 function isContextInvalidated(): boolean {
   try {
     return !chrome.runtime || !chrome.runtime.id;
-  } catch (e) {
+  } catch {
     return true;
   }
 }
@@ -826,7 +826,7 @@ function initContentScript() {
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
       chrome.storage.local.remove('leetcode_processed_ids').catch(() => {});
     }
-  } catch (e) {
+  } catch {
     // Ignore legacy storage cleanup errors
   }
 
@@ -845,7 +845,7 @@ function initContentScript() {
           action: 'LOG',
           payload: event.data.payload
         }).catch(() => {});
-      } catch (e) {
+      } catch {
         // Ignore transient messaging errors
       }
       return;
