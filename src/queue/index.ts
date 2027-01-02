@@ -4,10 +4,20 @@ import { ReadmeGenerator } from '../readme';
 import { storage } from '../storage';
 import { updateReadmeTable, computeGitSha, resolveFileExtension } from './readmeTable';
 import { getLocalStorage } from '../utils/chrome';
+import { holdContestSubmissions, readHeld } from './contestHold';
 import { devLog, devWarn } from '../utils/logger';
 
+export interface SyncResult {
+  success: boolean;
+  synced: number;
+  /** Solutions kept in the queue because their contest is still running */
+  held?: number;
+  error?: string;
+}
+
 export class CommitQueue {
-  private isProcessing = false;
+  private activeRun: Promise<SyncResult> | null = null;
+  private rerunRequested = false;
   private enqueuePromise: Promise<void> = Promise.resolve();
 
   /**
@@ -16,8 +26,10 @@ export class CommitQueue {
    * Otherwise, the submission stays pending until manual sync or the periodic alarm.
    */
   async enqueue(submission: Submission): Promise<void> {
-    this.enqueuePromise = this.enqueuePromise.then(() => this.enqueueInternal(submission));
-    return this.enqueuePromise;
+    const result = this.enqueuePromise.then(() => this.enqueueInternal(submission));
+    // Keep the chain usable: one failed submission must not reject every later one
+    this.enqueuePromise = result.catch(() => {});
+    return result;
   }
 
   private async enqueueInternal(submission: Submission): Promise<void> {
@@ -42,6 +54,10 @@ export class CommitQueue {
     for (const id of settings.commitQueue) {
       const data = await this.getSubmissionData(id);
       const isSameProblem = data && data.problem && data.problem.slug === submission.problem.slug;
+      if (isSameProblem && !submission.contest && data.contest) {
+        // Seen again outside the contest page: it is still a solution to that contest
+        submission = { ...submission, contest: data.contest };
+      }
       const isSameLanguage = data && data.language && submission.language && data.language.toLowerCase().trim() === submission.language.toLowerCase().trim();
       
       if (isSameProblem && isSameLanguage) {
@@ -78,6 +94,11 @@ export class CommitQueue {
     if (settings.syncOnAccept) {
       devLog('CodeSync:Queue', 'syncOnAccept is true, triggering processQueue()');
       await this.processQueue();
+      if (submission.id in await readHeld()) {
+        // Other solutions may have synced meanwhile
+        const { commitQueue } = await storage.getSettings();
+        this.notifyQueueUpdated(commitQueue.length, submission.problem.title, true);
+      }
     } else {
       devLog('CodeSync:Queue', 'syncOnAccept is false, notifying queue updated with length:', updatedQueue.length);
       // Notify the popup that the queue updated so the count refreshes
@@ -89,12 +110,31 @@ export class CommitQueue {
    * Processes all pending submissions in chronological order using chained Git Tree commits
    * with a single deferred branch ref update at the end of the batch.
    */
-  async processQueue(): Promise<void> {
-    if (this.isProcessing) {
-      devLog('CodeSync:Queue', 'processQueue already in progress, skipping duplicate call');
-      return;
+  processQueue(): Promise<SyncResult> {
+    if (this.activeRun) {
+      devLog('CodeSync:Queue', 'processQueue already in progress, scheduling another pass');
+      this.rerunRequested = true;
+      return this.activeRun;
     }
-    this.isProcessing = true;
+    this.activeRun = this.drainQueue().finally(() => {
+      this.activeRun = null;
+    });
+    return this.activeRun;
+  }
+
+  /** Repeats while submissions were added during a pass, so none has to wait for the alarm. */
+  private async drainQueue(): Promise<SyncResult> {
+    let synced = 0;
+    let result: SyncResult;
+    do {
+      this.rerunRequested = false;
+      result = await this.syncPending();
+      synced += result.synced;
+    } while (result.success && this.rerunRequested);
+    return { ...result, synced };
+  }
+
+  private async syncPending(): Promise<SyncResult> {
     devLog('CodeSync:Queue', 'processQueue started');
 
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
@@ -105,7 +145,11 @@ export class CommitQueue {
       const settings = await storage.getSettings();
       if (!settings.githubToken || !settings.selectedRepo) {
         devWarn('CodeSync:Queue', 'Cannot process queue: missing token or repo');
-        return;
+        return {
+          success: false,
+          synced: 0,
+          error: settings.githubToken ? 'Select a target repository first' : 'Connect your GitHub account first',
+        };
       }
 
       const client = new GitHubClient(settings.githubToken);
@@ -114,10 +158,32 @@ export class CommitQueue {
       devLog('CodeSync:Queue', 'Pending IDs to commit:', pendingIds);
       if (pendingIds.length === 0) {
         devLog('CodeSync:Queue', 'No pending IDs in queue to commit');
-        return;
+        return { success: true, synced: 0 };
       }
 
-      // 1. Fetch entire repository sync context in ONE batched request (via GraphQL or parallel REST)
+      // Load all pending submissions in parallel
+      const rawSubmissions = await Promise.all(pendingIds.map(id => this.getSubmissionData(id)));
+      const validSubmissions: Submission[] = [];
+      for (let i = 0; i < pendingIds.length; i++) {
+        const sub = rawSubmissions[i];
+        if (!sub) {
+          await this.removeIdFromQueue(pendingIds[i]);
+        } else {
+          validSubmissions.push(sub);
+        }
+      }
+
+      const { ready, held } = await holdContestSubmissions(validSubmissions);
+      const heldCount = Object.keys(held).length;
+      if (ready.length === 0) {
+        devLog('CodeSync:Queue', 'Nothing to commit now. Held for a running contest:', heldCount);
+        return { success: true, synced: 0, held: heldCount };
+      }
+
+      // Commit chronologically, oldest to newest
+      ready.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+
+      // Fetch entire repository sync context in ONE batched request (via GraphQL or parallel REST)
       devLog('CodeSync:Queue', 'Fetching sync context for repo:', repoFullName);
       const context = await client.fetchSyncContext(repoFullName);
 
@@ -144,35 +210,15 @@ export class CommitQueue {
         }
       }
 
-      // Load and sort all pending submissions chronologically (oldest to newest)
-      // Load all pending submissions in parallel
-      const rawSubmissions = await Promise.all(pendingIds.map(id => this.getSubmissionData(id)));
-      const validSubmissions: Submission[] = [];
-      for (let i = 0; i < pendingIds.length; i++) {
-        const sub = rawSubmissions[i];
-        if (!sub) {
-          await this.removeIdFromQueue(pendingIds[i]);
-        } else {
-          validSubmissions.push(sub);
-        }
-      }
-
-      if (validSubmissions.length === 0) {
-        devLog('CodeSync:Queue', 'No valid submissions to commit');
-        return;
-      }
-
-      validSubmissions.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
-
       let currentLatestCommitSha = context.latestCommitSha;
       let currentBaseTreeSha = context.baseTreeSha;
       const processedIds: string[] = [];
       const problemTitles: string[] = [];
       const problemReadmeCache = new Map<string, string>();
 
-      for (let i = 0; i < validSubmissions.length; i++) {
-        const submission = validSubmissions[i];
-        const isLastSubmission = (i === validSubmissions.length - 1);
+      for (let i = 0; i < ready.length; i++) {
+        const submission = ready[i];
+        const isLastSubmission = (i === ready.length - 1);
         const problem = submission.problem;
         const platform = (submission.platform || problem.platform || 'leetcode').toLowerCase();
         const fileExtension = this.getFileExtension(submission.language, platform);
@@ -319,10 +365,12 @@ export class CommitQueue {
         problemTitles.length === 1 ? problemTitles[0] : `${problemTitles.length} problems`,
         true
       );
+      return { success: true, synced: processedIds.length, held: heldCount };
     } catch (error) {
-      this.notifySyncResult('Queue', false, (error as Error).message);
+      const message = (error as Error).message;
+      this.notifySyncResult('Queue', false, message);
+      return { success: false, synced: 0, error: message };
     } finally {
-      this.isProcessing = false;
       if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
         await chrome.storage.local.set({ codesync_is_syncing: false });
       }
@@ -358,6 +406,40 @@ export class CommitQueue {
     return resolveFileExtension(language, platform);
   }
 
+  private sendDesktopNotification(idPrefix: string, title: string, message: string, priority: 0 | 1 | 2) {
+    if (typeof chrome === 'undefined' || !chrome.notifications?.create) return;
+
+    const iconUrl = typeof chrome.runtime?.getURL === 'function'
+      ? chrome.runtime.getURL('icon-128.png')
+      : 'icon-128.png';
+
+    const dispatch = () => {
+      chrome.notifications.create(`${idPrefix}_${Date.now()}`, {
+        type: 'basic',
+        iconUrl,
+        title,
+        message,
+        priority,
+      }, () => {
+        if (chrome.runtime?.lastError) {
+          devWarn('CodeSync:Queue', 'Notification failed:', chrome.runtime.lastError.message);
+        }
+      });
+    };
+
+    if (typeof chrome.notifications.getPermissionLevel === 'function') {
+      chrome.notifications.getPermissionLevel((level) => {
+        if (level === 'granted') {
+          dispatch();
+        } else {
+          devWarn('CodeSync:Queue', 'Desktop notification permission is:', level);
+        }
+      });
+    } else {
+      dispatch();
+    }
+  }
+
   private notifySyncResult(problemTitle: string, success: boolean, errorMessage?: string) {
     if (typeof chrome !== 'undefined') {
       if (chrome.runtime && chrome.runtime.sendMessage) {
@@ -370,53 +452,47 @@ export class CommitQueue {
       }
 
       storage.getSettings().then((settings) => {
-        if (settings.desktopNotifications && chrome.notifications && chrome.notifications.create) {
-          const iconUrl = typeof chrome.runtime?.getURL === 'function' 
-            ? chrome.runtime.getURL('icon-128.png') 
-            : 'icon-128.png';
-          chrome.notifications.create(`sync_${Date.now()}`, {
-            type: 'basic',
-            iconUrl,
-            title: success ? 'CodeSync - Sync Success' : 'CodeSync - Sync Failed',
-            message: success 
+        if (settings.desktopNotifications) {
+          this.sendDesktopNotification(
+            'sync',
+            success ? 'CodeSync - Sync Success' : 'CodeSync - Sync Failed',
+            success
               ? `Successfully synced "${problemTitle}" to GitHub!`
               : `Failed to sync "${problemTitle}": ${errorMessage || 'Unknown error'}`,
-            priority: 2
-          }, () => {
-            // Silent notification callback
-          });
+            2
+          );
         }
-      }).catch(() => {});
+      }).catch((err) => {
+        devWarn('CodeSync:Queue', 'Failed to read settings for sync notification:', err);
+      });
     }
   }
 
-  private notifyQueueUpdated(queueLength: number, problemTitle: string) {
+  private notifyQueueUpdated(queueLength: number, problemTitle: string, held = false) {
     if (typeof chrome !== 'undefined') {
       if (chrome.runtime && chrome.runtime.sendMessage) {
         chrome.runtime.sendMessage({
           action: 'SUBMISSION_QUEUED',
-          payload: { problemTitle, queueLength }
+          payload: { problemTitle, queueLength, held }
         }).catch(() => {
           // Ignore errors when popup is closed
         });
       }
 
       storage.getSettings().then((settings) => {
-        if (settings.desktopNotifications && chrome.notifications && chrome.notifications.create) {
-          const iconUrl = typeof chrome.runtime?.getURL === 'function' 
-            ? chrome.runtime.getURL('icon-128.png') 
-            : 'icon-128.png';
-          chrome.notifications.create(`queued_${Date.now()}`, {
-            type: 'basic',
-            iconUrl,
-            title: 'CodeSync - Submission Queued',
-            message: `"${problemTitle}" added to queue (${queueLength} pending). Sync manually or wait for auto-sync.`,
-            priority: 1
-          }, () => {
-            // Silent notification callback
-          });
+        if (settings.desktopNotifications) {
+          this.sendDesktopNotification(
+            'queued',
+            'CodeSync - Submission Queued',
+            held
+              ? `"${problemTitle}" will sync after the contest has ended.`
+              : `"${problemTitle}" added to queue (${queueLength} pending). Sync manually or wait for auto-sync.`,
+            1
+          );
         }
-      }).catch(() => {});
+      }).catch((err) => {
+        devWarn('CodeSync:Queue', 'Failed to read settings for queue notification:', err);
+      });
     }
   }
 }

@@ -79,8 +79,8 @@ export default defineConfig(({ mode }) => {
       outDir: 'dist',
       emptyOutDir: true,
       modulePreload: false,
-      minify: isProd,
-      rollupOptions: {
+      minify: isProd ? 'oxc' : false,
+      rolldownOptions: {
         input: {
           popup: resolve(__dirname, 'src/popup/index.html'),
           options: resolve(__dirname, 'src/options/index.html'),

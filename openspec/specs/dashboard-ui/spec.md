@@ -26,7 +26,7 @@ CodeSync provides an intuitive, high-performance React dashboard popup with modu
 ### Requirement: Dynamic Versioning & Options Page Architecture
 - UI components MUST NOT hardcode static version numbers.
 - The extension version MUST be dynamically retrieved from the extension manifest via `chrome.runtime.getManifest().version`.
-- The Options (Settings) page MUST provide an interactive themed dropdown in Section 4 for selecting the target repository layout template:
+- The Options (Settings) page MUST provide an interactive themed dropdown in the Repository Structure Layout section for selecting the target repository layout template:
   1. `Flat Mode`: `{problem_slug}/`
   2. `Platform Namespaced`: `{platform}/{problem_slug}/`
   3. `Difficulty Grouped`: `{platform}/{difficulty}/{problem_slug}/`
@@ -44,8 +44,10 @@ CodeSync provides an intuitive, high-performance React dashboard popup with modu
 
 ### Requirement: Theme Token System
 - The UI MUST support 15+ curated dark/light themes (AMOLED, Dracula, Tokyo Night, Cyberpunk, Matrix, Nord, etc.).
+- Themes MUST be selectable from both the popup and the Options page, listed by full name.
+- Overlays, borders and status colors MUST stay visible on light themes.
 - Selected theme preference MUST persist in `chrome.storage.local`.
-- Dropdowns and scrollable containers MUST use styled dark scrollbars matching the active theme palette.
+- Dropdowns and scrollable containers MUST use styled scrollbars matching the active theme palette.
 
 ### Requirement: Radix & shadcn/ui Switches & Behavioral Controls
 - Form toggles (*Instant Sync on Accept*, *Historical Submissions Sync*, and *Desktop Notifications*) MUST use accessible Radix UI primitives with smooth sliding thumbs (`@radix-ui/react-switch` and `@radix-ui/react-label`).
@@ -55,5 +57,14 @@ CodeSync provides an intuitive, high-performance React dashboard popup with modu
 
 ### Requirement: Pending Queue Management
 - Users MUST be able to view, delete, or manually trigger sync for queued submissions.
+- A manual sync MUST report its real result, including the reason when it fails.
+
+### Requirement: Accessibility & Feedback
+- Dialogs MUST move focus inside, keep it there, close on Escape and restore focus afterwards.
+- Dropdowns MUST close on Escape and expose `aria-expanded`; their options MUST be reachable with the arrow keys.
+- Keyboard focus MUST be visible, and animations MUST respect `prefers-reduced-motion`.
+- Logging out MUST be confirmed and MUST state how many unsynced solutions will be lost.
+- Authentication and GitHub errors MUST be shown on both the popup and the Options page.
+- The repository selector MUST offer a text search for long lists and a loading state.
 
 

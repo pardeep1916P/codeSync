@@ -15,24 +15,19 @@ Chrome extensions require distinct entry points bundled to separate outputs:
 
 ```typescript
 export default defineConfig(({ mode }) => {
-  const isDev = mode === 'development';
-  const enableLogs = process.env.VITE_ENABLE_LOGS === 'true' || isDev;
+  const isProd = mode === 'production';
 
   return {
-    esbuild: {
-      // Automatically strip console statements in production builds
-      drop: enableLogs ? [] : ['console', 'debugger'],
-    },
     build: {
       outDir: 'dist',
       emptyOutDir: true,
-      rollupOptions: {
+      minify: isProd ? 'oxc' : false,
+      rolldownOptions: {
         input: {
           popup: resolve(__dirname, 'src/popup/index.html'),
           options: resolve(__dirname, 'src/options/index.html'),
           background: resolve(__dirname, 'src/background/index.ts'),
-          content: resolve(__dirname, 'src/content/index.ts'),
-          interceptor: resolve(__dirname, 'src/content/interceptor.ts'),
+          // content.js and interceptor.js are built by bundleClassicContentScripts()
         },
         output: {
           entryFileNames: (chunkInfo) => {

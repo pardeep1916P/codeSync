@@ -31,8 +31,8 @@ export function htmlToMarkdown(html: string, baseUrl = 'https://leetcode.com'): 
   // Bold/Italics
   text = text.replace(/<strong[^>]*>(.*?)<\/strong>/g, '**$1**');
   text = text.replace(/<em[^>]*>(.*?)<\/em>/g, '_$1_');
-  text = text.replace(/<b[^>]*>(.*?)<\/b>/g, '**$1**');
-  text = text.replace(/<i[^>]*>(.*?)<\/i>/g, '_$1_');
+  text = text.replace(/<b\b[^>]*>(.*?)<\/b>/g, '**$1**');
+  text = text.replace(/<i\b[^>]*>(.*?)<\/i>/g, '_$1_');
 
   // Inline code
   text = text.replace(/<code[^>]*>(.*?)<\/code>/g, '`$1`');

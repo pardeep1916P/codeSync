@@ -1,4 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { extractCodeChefSubmitPayload } from '../platforms/codechef';
+import { extractGfgRequestPayload } from '../platforms/geeksforgeeks';
+import { isOnDomain } from '../utils/host';
+
 if (!(window as any).__codeSyncInjected) {
   (window as any).__codeSyncInjected = true;
 
@@ -13,19 +17,191 @@ if (!(window as any).__codeSyncInjected) {
     }, '*');
   };
 
-  interceptorLog('Network interceptor loaded in page context');
+  const startupHost = window.location.hostname;
+  interceptorLog('Network interceptor loaded in page context', {
+    href: window.location.href,
+    hostname: startupHost,
+    detected: {
+      leetcode: isOnDomain(startupHost, 'leetcode.com', 'leetcode.cn'),
+      codeforces: isOnDomain(startupHost, 'codeforces.com', 'codeforces.net'),
+      codechef: isOnDomain(startupHost, 'codechef.com'),
+      hackerrank: isOnDomain(startupHost, 'hackerrank.com'),
+      geeksforgeeks: isOnDomain(startupHost, 'geeksforgeeks.org'),
+    },
+  });
+
+  if (isOnDomain(startupHost, 'codechef.com')) {
+    interceptorLog('[CodeChef] Page detected — monitoring /api/ide/submit (XHR & fetch) and language maps');
+  }
+  if (isOnDomain(startupHost, 'hackerrank.com')) {
+    interceptorLog('[HackerRank] Page detected — monitoring /rest/contests/.../challenges/.../submissions');
+  }
+  if (isOnDomain(startupHost, 'geeksforgeeks.org')) {
+    interceptorLog('[GFG] Page detected — monitoring /api/latest/problems/.../submit/compile & submit/result');
+  }
+
+  if (!(window as any).__codeSyncGfgSubmissions) {
+    (window as any).__codeSyncGfgSubmissions = {};
+  }
+  if (!(window as any).__codeSyncCcSubmissions) {
+    (window as any).__codeSyncCcSubmissions = {};
+  }
+  if (!(window as any).__codeSyncCcLanguages) {
+    (window as any).__codeSyncCcLanguages = {};
+  }
+
+  const registerCodeChefLanguages = (json: any) => {
+    const list = Array.isArray(json?.languages) ? json.languages : (Array.isArray(json) ? json : []);
+    for (const item of list) {
+      const id = item?.id ?? item?.language_id;
+      const name = item?.short_name || item?.name || item?.full_name || '';
+      if (id !== undefined && name) {
+        (window as any).__codeSyncCcLanguages[String(id)] = String(name);
+      }
+    }
+  };
+
+  const resolveCodeChefLang = (raw: string): string => {
+    const key = String(raw || '').trim();
+    if (!key) return '';
+    return (window as any).__codeSyncCcLanguages[key] || key;
+  };
+
+  const handleCodeChefSubmitResult = (url: string, json: any, reqBody: unknown, method: string, source: 'fetch' | 'xhr') => {
+    if (!json || typeof json !== 'object') return;
+    if (url.includes('/languages/')) {
+      registerCodeChefLanguages(json);
+      interceptorLog(`[CodeChef:${source}] Cached languages map:`, Object.keys((window as any).__codeSyncCcLanguages).length);
+      return;
+    }
+
+    if (method === 'POST' && url.includes('/api/ide/submit')) {
+      const reqData = extractCodeChefSubmitPayload(reqBody);
+      const subId = String(json.upid || json.submission_id || json.id || '');
+      const resolvedLang = resolveCodeChefLang(reqData.lang || json.language || '');
+      const pageCourseMatch = window.location.pathname.match(/\/practice\/course\/[^/?#]+\/([^/?#]+)\/problems\/([^/?#]+)/i);
+      const pageSimpleMatch = window.location.pathname.match(/\/(?:problems|submit)\/([A-Z0-9_]+)/i);
+      const problemCode = reqData.problemCode || (pageCourseMatch ? pageCourseMatch[2] : (pageSimpleMatch ? pageSimpleMatch[1] : ''));
+      const contestCode = reqData.contestCode || (pageCourseMatch ? pageCourseMatch[1] : 'PRACTICE');
+
+      if (subId) {
+        (window as any).__codeSyncRecentCcSubId = subId;
+        (window as any).__codeSyncCcSubmissions[subId] = {
+          problemCode,
+          contestCode,
+          code: reqData.code,
+          lang: resolvedLang,
+          timestamp: Math.floor(Date.now() / 1000),
+        };
+        interceptorLog(`[CodeChef:${source}] Submission initiated:`, {
+          subId,
+          problemCode,
+          contestCode,
+          lang: resolvedLang,
+          codeLength: reqData.code.length,
+        });
+      }
+      return;
+    }
+
+    if (url.includes('/api/ide/submit') || url.includes('/api/ide/status/')) {
+      const solMatch = url.match(/solution_id=(\d+)/i) || url.match(/\/status\/(\d+)/i);
+      const subId = String((solMatch ? solMatch[1] : '') || json.submission_id || json.id || (window as any).__codeSyncRecentCcSubId || '');
+      const rc = String(json.result_code ?? '').toLowerCase();
+      const resStr = String(json.result ?? '').toLowerCase();
+      const errStatus = String(json.error_status ?? '').toLowerCase();
+      const isAccepted =
+        rc === 'accepted' ||
+        rc === 'ac' ||
+        rc === '15' ||
+        resStr === 'accepted' ||
+        resStr === 'ac' ||
+        resStr === '15' ||
+        errStatus === 'correct' ||
+        json.score === 100;
+
+      interceptorLog(`[CodeChef:${source}] Status poll:`, {
+        subId,
+        status: json.status,
+        result_code: json.result_code,
+        result: json.result,
+        score: json.score,
+        error_status: json.error_status,
+        isAccepted,
+        keys: Object.keys(json),
+      });
+
+      if (isAccepted && subId) {
+        const saved = (window as any).__codeSyncCcSubmissions[subId] || {};
+        const pageCourseMatch = window.location.pathname.match(/\/practice\/course\/[^/?#]+\/([^/?#]+)\/problems\/([^/?#]+)/i);
+        const pageSimpleMatch = window.location.pathname.match(/\/(?:problems|submit)\/([A-Z0-9_]+)/i);
+        const problemCode =
+          json.problem_code ||
+          json.problemCode ||
+          saved.problemCode ||
+          (pageCourseMatch ? pageCourseMatch[2] : (pageSimpleMatch ? pageSimpleMatch[1] : ''));
+        const contestCode =
+          json.contest_code ||
+          json.contestCode ||
+          saved.contestCode ||
+          (pageCourseMatch ? pageCourseMatch[1] : 'PRACTICE');
+        const lang = resolveCodeChefLang(saved.lang || json.language || json.lang || '');
+
+        interceptorLog(`📢 [CodeChef:${source}] Posting CODESYNC_CODECHEF_ACCEPTED:`, {
+          subId,
+          problemCode,
+          contestCode,
+          lang,
+          codeLength: (saved.code || '').length,
+        });
+        window.postMessage({
+          type: 'CODESYNC_CODECHEF_ACCEPTED',
+          isHistorical: false,
+          payload: {
+            submissionId: subId,
+            problemCode,
+            contestCode,
+            code: saved.code || '',
+            lang,
+            timestamp: saved.timestamp || Math.floor(Date.now() / 1000),
+          },
+        }, '*');
+      }
+    }
+  };
 
   const originalFetch = window.fetch;
 
   window.fetch = async function(...args) {
+    const reqUrl = typeof args[0] === 'string' ? args[0] : (args[0] instanceof Request ? args[0].url : '');
+    const reqMethod = typeof args[0] === 'string'
+      ? ((args[1] && args[1].method) || 'GET')
+      : (args[0] instanceof Request ? args[0].method : ((args[1] && args[1].method) || 'GET'));
+    const rawInitBody = args[1] ? args[1].body : undefined;
+    // `fetch(new Request(url, { body }))`: the body can only be read before the request is sent
+    let requestBodyPromise: Promise<string | undefined> | null = null;
+    if (
+      rawInitBody === undefined &&
+      args[0] instanceof Request &&
+      ((isOnDomain(window.location.hostname, 'geeksforgeeks.org') &&
+        (reqUrl.includes('/submit/compile') || reqUrl.includes('/submission/submit/result'))) ||
+        (isOnDomain(window.location.hostname, 'codechef.com') && reqUrl.includes('/api/ide/submit')))
+    ) {
+      try {
+        requestBodyPromise = args[0].clone().text().catch(() => undefined);
+      } catch {
+        requestBodyPromise = null;
+      }
+    }
     const response = await originalFetch(...args);
 
     try {
-      const url = typeof args[0] === 'string' ? args[0] : (args[0] instanceof Request ? args[0].url : '');
+      const url = reqUrl;
       const hostname = window.location.hostname;
-      const isLeetCode = hostname.includes('leetcode.com') || hostname.includes('leetcode.cn');
-      const isCodeforces = hostname.includes('codeforces.');
-      const isCodeChef = hostname.includes('codechef.com');
+      const isLeetCode = isOnDomain(hostname, 'leetcode.com', 'leetcode.cn');
+      const isCodeChef = isOnDomain(hostname, 'codechef.com');
+      const isHackerRank = isOnDomain(hostname, 'hackerrank.com');
+      const isGeeksforGeeks = isOnDomain(hostname, 'geeksforgeeks.org');
 
       // ── 1. LeetCode Interception ───────────────────────────────────────────
       if (isLeetCode) {
@@ -133,70 +309,151 @@ if (!(window as any).__codeSyncInjected) {
         }
       }
 
-      // ── 2. Codeforces Interception ─────────────────────────────────────────
-      if (isCodeforces && (url.includes('/data/submit') || url.includes('/data/judge') || url.includes('/data/problemSubmission') || url.includes('mySubmissions') || url.includes('/api/'))) {
-        interceptorLog(`⚡ Intercepted Codeforces request: ${url}`);
+      // ── 2. CodeChef Fetch Interception ─────────────────────────────────────
+      if (isCodeChef && (url.includes('/api/ide/submit') || url.includes('/api/ide/status/') || url.includes('/languages/'))) {
         const cloned = response.clone();
-        cloned.json().then(function(json) {
-          if (json) {
-            const verdict = json.verdict || json.status || (json.result && json.result[0] ? json.result[0].verdict : null);
-            if (verdict === 'OK' || verdict === 'Accepted') {
-              const subId = String(json.submissionId || json.id || (json.result && json.result[0] ? json.result[0].id : Date.now()));
-              const contestMatch = window.location.pathname.match(/(?:contest|problemset\/problem)\/(\d+)\/([A-Z0-9]+)/i);
-              const contestId = json.contestId || (contestMatch ? contestMatch[1] : 'CF');
-              const index = json.index || json.problem?.index || (contestMatch ? contestMatch[2] : 'Problem');
-              const problemName = json.problemName || json.problem?.name || `${contestId}${index}`;
-              const lang = json.language || json.programType || '';
-              const rating = json.rating || json.problem?.rating || 1200;
-
-              interceptorLog('📢 Codeforces Accepted Submission Detected:', subId, `${contestId}${index}`);
-              window.postMessage({
-                type: 'CODESYNC_CODEFORCES_ACCEPTED',
-                payload: {
-                  submissionId: subId,
-                  contestId,
-                  index,
-                  problemName,
-                  lang,
-                  rating,
-                  timestamp: Math.floor(Date.now() / 1000),
-                }
-              }, '*');
-            }
-          }
+        Promise.all([cloned.json(), requestBodyPromise || rawInitBody]).then(function([json, body]) {
+          handleCodeChefSubmitResult(url, json, body, reqMethod.toUpperCase(), 'fetch');
         }).catch(function() {});
       }
 
-      // ── 3. CodeChef Interception ───────────────────────────────────────────
-      if (isCodeChef && (url.includes('/api/ide/submit') || url.includes('/api/ide/run') || url.includes('/api/ide/status/'))) {
-        interceptorLog(`⚡ Intercepted CodeChef request: ${url}`);
-        const cloned = response.clone();
-        cloned.json().then(function(json) {
-          if (json) {
-            const isAccepted = json.status === 'SUCCESS' && (json.result_code === 'accepted' || json.result === 'AC' || json.result_code === '15' || json.score === 100);
-            if (isAccepted) {
-              const subId = String(json.submission_id || json.id || Date.now());
-              const probMatch = window.location.pathname.match(/(?:problems|submit)\/([A-Z0-9_]+)/i);
-              const problemCode = json.problem_code || json.problemCode || (probMatch ? probMatch[1] : 'CODECHEF');
-              const lang = json.language || json.lang || 'cpp';
+      // ── 3. HackerRank Fetch Interception (fallback alongside XHR) ─────────
+      if (isHackerRank && url.includes('/rest/contests/') && url.includes('/challenges/')) {
+        const subMatch = url.match(/\/rest\/contests\/([^/?#]+)\/challenges\/([^/?#]+)\/submissions(?:\/(\d+))?(?:[?#]|$)/i);
+        if (subMatch) {
+          const cloned = response.clone();
+          cloned.json().then(function(json) {
+            const model = json && (json.model || json);
+            if (!model || typeof model !== 'object') return;
+            const contest = decodeURIComponent(subMatch[1]);
+            const slug = decodeURIComponent(subMatch[2]);
+            const subId = String(model.id || subMatch[3] || '');
+            if (reqMethod.toUpperCase() === 'POST' && subId) {
+              (window as any).__codeSyncRecentHrSubId = subId;
+              (window as any).__codeSyncRecentHrSubTime = Date.now();
+              interceptorLog('[HackerRank:fetch] Submission initiated:', { subId, contest, slug });
+            } else if (subId) {
+              const statusStr = String(model.status || '');
+              interceptorLog('[HackerRank:fetch] Submission status:', {
+                subId, contest, slug, status: statusStr, language: model.language, hasCode: Boolean(model.code), modelKeys: Object.keys(model),
+              });
+              if (statusStr.toLowerCase() === 'accepted') {
+                const isActive = (window as any).__codeSyncRecentHrSubId === subId && (Date.now() - ((window as any).__codeSyncRecentHrSubTime || 0) < 60000);
+                window.postMessage({
+                  type: 'CODESYNC_HACKERRANK_ACCEPTED',
+                  isHistorical: !isActive,
+                  payload: {
+                    submissionId: subId,
+                    contest,
+                    slug,
+                    code: model.code || '',
+                    lang: model.language || '',
+                    status: statusStr,
+                    timestamp: model.created_at || model.timestamp || Math.floor(Date.now() / 1000),
+                    challengeId: model.challenge_id || null,
+                  },
+                }, '*');
+              }
+            }
+          }).catch(function(err) {
+            interceptorLog('[HackerRank:fetch] JSON parse error:', url, String(err));
+          });
+        }
+      }
 
-              interceptorLog('📢 CodeChef Accepted Submission Detected:', subId, problemCode);
+      // ── 4. GeeksforGeeks Fetch Interception ────────────────────────────────
+      if (isGeeksforGeeks && url.includes('geeksforgeeks.org/api/latest/problems/')) {
+        const submitMatch = url.match(/\/api\/latest\/problems\/([^/?#]+)\/submit\/compile(?:\/)?(?:[?#]|$)/i);
+        const resultMatch = /\/api\/latest\/problems\/submission\/submit\/result(?:\/)?(?:[?#]|$)/i.test(url);
+        const metaMatch = url.match(/\/api\/latest\/problems\/([^/?#]+)\/metainfo(?:\/)?(?:[?#]|$)/i);
+
+        if (submitMatch) {
+          const cloned = response.clone();
+          const bodySourcePromise = requestBodyPromise || Promise.resolve(rawInitBody);
+          Promise.all([cloned.json(), bodySourcePromise]).then(function([json, bodyVal]) {
+            const subId = String(json?.results?.submission_id || '');
+            const slug = decodeURIComponent(submitMatch[1]);
+            const reqData = extractGfgRequestPayload(bodyVal);
+            if (subId) {
+              (window as any).__codeSyncRecentGfgSubId = subId;
+              (window as any).__codeSyncGfgSubmissions[subId] = {
+                slug,
+                code: reqData.code,
+                lang: reqData.lang,
+                timestamp: Math.floor(Date.now() / 1000),
+              };
+              interceptorLog('[GFG:fetch] Submission initiated:', {
+                subId,
+                slug,
+                lang: reqData.lang,
+                codeLength: reqData.code.length,
+              });
+            }
+          }).catch(function(err) {
+            interceptorLog('[GFG:fetch] submit parse error:', String(err));
+          });
+        } else if (resultMatch) {
+          const cloned = response.clone();
+          const bodySourcePromise = requestBodyPromise || Promise.resolve(rawInitBody);
+          Promise.all([cloned.json(), bodySourcePromise]).then(function([json, bodyVal]) {
+            const reqData = extractGfgRequestPayload(bodyVal);
+            const subId = reqData.submissionId || String((window as any).__codeSyncRecentGfgSubId || '');
+            const statusStr = String(json?.status || '');
+            const viewMode = String(json?.view_mode || '');
+            const subStatus = json?.sub_status;
+            const isAccepted =
+              statusStr.toUpperCase() === 'SUCCESS' &&
+              (subStatus === 1 || viewMode.toLowerCase() === 'correct');
+
+            interceptorLog('[GFG:fetch] Result poll:', {
+              subId,
+              status: statusStr,
+              subStatus,
+              viewMode,
+              passed: json?.test_cases_processed,
+              total: json?.total_test_cases,
+              isAccepted,
+            });
+
+            if (isAccepted && subId) {
+              const saved = (window as any).__codeSyncGfgSubmissions[subId] || {};
+              const pageSlugMatch = window.location.pathname.match(/\/problems\/([^/?#]+)/i);
+              const slug = saved.slug || (pageSlugMatch ? decodeURIComponent(pageSlugMatch[1]) : '');
+              interceptorLog('📢 [GFG:fetch] Posting CODESYNC_GFG_ACCEPTED:', { subId, slug, codeLength: (saved.code || '').length, lang: saved.lang || '' });
               window.postMessage({
-                type: 'CODESYNC_CODECHEF_ACCEPTED',
+                type: 'CODESYNC_GFG_ACCEPTED',
+                isHistorical: false,
                 payload: {
                   submissionId: subId,
-                  problemCode,
-                  lang,
-                  timestamp: Math.floor(Date.now() / 1000),
-                }
+                  slug,
+                  code: saved.code || '',
+                  lang: saved.lang || '',
+                  timestamp: saved.timestamp || Math.floor(Date.now() / 1000),
+                },
               }, '*');
             }
-          }
-        }).catch(function() {});
+          }).catch(function(err) {
+            interceptorLog('[GFG:fetch] result parse error:', String(err));
+          });
+        } else if (metaMatch) {
+          const cloned = response.clone();
+          cloned.json().then(function(json) {
+            const results = json?.results;
+            if (results && results.id) {
+              window.postMessage({
+                type: 'CODESYNC_GFG_METADATA',
+                payload: {
+                  slug: decodeURIComponent(metaMatch[1]),
+                  problemId: String(results.id),
+                },
+              }, '*');
+            }
+          }).catch(function() {});
+        }
       }
 
     } catch (e) {
-      // Ignore interceptor errors
+      interceptorLog('Interceptor fetch error:', String(e));
     }
 
     return response;
@@ -207,17 +464,187 @@ if (!(window as any).__codeSyncInjected) {
   const originalXHRSend = XMLHttpRequest.prototype.send;
 
   (XMLHttpRequest.prototype as any).open = function(method: string, url: string | URL, ...rest: any[]) {
-    (this as any)._codeSyncUrl = url;
+    (this as any)._codeSyncMethod = method;
+    (this as any)._codeSyncUrl = typeof url === 'string' ? url : url?.toString?.() || '';
     return (originalXHROpen as any).apply(this, [method, url, ...rest]);
   };
 
   (XMLHttpRequest.prototype as any).send = function(this: any, body?: any) {
-    const urlStr = this._codeSyncUrl || '';
+    const urlStr = String(this._codeSyncUrl || '');
+    const methodStr = String(this._codeSyncMethod || 'GET').toUpperCase();
     const isGraphQL = urlStr.includes('/graphql') || urlStr.includes('leetcode.com/graphql');
     const isCheck = urlStr.includes('/check/');
-    const isCodeforces = window.location.hostname.includes('codeforces.');
+    const isCodeforces = isOnDomain(window.location.hostname, 'codeforces.com', 'codeforces.net');
+    const isCodeChef = isOnDomain(window.location.hostname, 'codechef.com');
+    const isHackerRank = isOnDomain(window.location.hostname, 'hackerrank.com');
+    const isGeeksforGeeks = isOnDomain(window.location.hostname, 'geeksforgeeks.org');
 
-    if (isGraphQL || isCheck || isCodeforces) {
+    if (isGeeksforGeeks && urlStr.includes('geeksforgeeks.org/api/latest/problems/')) {
+      const submitMatch = urlStr.match(/\/api\/latest\/problems\/([^/?#]+)\/submit\/compile(?:\/)?(?:[?#]|$)/i);
+      const resultMatch = /\/api\/latest\/problems\/submission\/submit\/result(?:\/)?(?:[?#]|$)/i.test(urlStr);
+      if (submitMatch) {
+        this.addEventListener('load', function(this: any) {
+          try {
+            const json = JSON.parse(this.responseText);
+            const subId = String(json?.results?.submission_id || '');
+            const reqData = extractGfgRequestPayload(body);
+            if (subId) {
+              (window as any).__codeSyncRecentGfgSubId = subId;
+              (window as any).__codeSyncGfgSubmissions[subId] = {
+                slug: decodeURIComponent(submitMatch[1]),
+                code: reqData.code,
+                lang: reqData.lang,
+                timestamp: Math.floor(Date.now() / 1000),
+              };
+            }
+          } catch {
+            // Ignore XHR parse errors
+          }
+        });
+      } else if (resultMatch) {
+        this.addEventListener('load', function(this: any) {
+          try {
+            const json = JSON.parse(this.responseText);
+            const reqData = extractGfgRequestPayload(body);
+            const subId = reqData.submissionId || String((window as any).__codeSyncRecentGfgSubId || '');
+            const isAccepted =
+              String(json?.status || '').toUpperCase() === 'SUCCESS' &&
+              (json?.sub_status === 1 || String(json?.view_mode || '').toLowerCase() === 'correct');
+            if (isAccepted && subId) {
+              const saved = (window as any).__codeSyncGfgSubmissions[subId] || {};
+              const pageSlugMatch = window.location.pathname.match(/\/problems\/([^/?#]+)/i);
+              const slug = saved.slug || (pageSlugMatch ? decodeURIComponent(pageSlugMatch[1]) : '');
+              window.postMessage({
+                type: 'CODESYNC_GFG_ACCEPTED',
+                isHistorical: false,
+                payload: {
+                  submissionId: subId,
+                  slug,
+                  code: saved.code || '',
+                  lang: saved.lang || '',
+                  timestamp: saved.timestamp || Math.floor(Date.now() / 1000),
+                },
+              }, '*');
+            }
+          } catch {
+            // Ignore XHR parse errors
+          }
+        });
+      }
+    }
+
+    if (isHackerRank && urlStr.includes('/rest/contests/') && urlStr.includes('/challenges/')) {
+      const subMatch = urlStr.match(/\/rest\/contests\/([^/?#]+)\/challenges\/([^/?#]+)\/submissions(?:\/(\d+))?(?:[?#]|$)/i);
+      const challengeMatch = !subMatch ? urlStr.match(/\/rest\/contests\/([^/?#]+)\/challenges\/([^/?#]+)(?:[?#]|$)/i) : null;
+
+      if (subMatch) {
+        this.addEventListener('load', function(this: any) {
+          try {
+            const json = JSON.parse(this.responseText);
+            const model = json && (json.model || json);
+            if (!model || typeof model !== 'object') return;
+            const contest = decodeURIComponent(subMatch[1]);
+            const slug = decodeURIComponent(subMatch[2]);
+            const subId = String(model.id || subMatch[3] || '');
+
+            if (methodStr === 'POST' && subId) {
+              (window as any).__codeSyncRecentHrSubId = subId;
+              (window as any).__codeSyncRecentHrSubTime = Date.now();
+              interceptorLog('[HackerRank:xhr] Submission initiated:', { subId, contest, slug });
+              return;
+            }
+
+            const statusStr = String(model.status || '');
+            interceptorLog('[HackerRank:xhr] Submission poll:', {
+              subId,
+              contest,
+              slug,
+              httpStatus: this.status,
+              status: statusStr,
+              language: model.language,
+              hasCode: Boolean(model.code),
+              codeLength: typeof model.code === 'string' ? model.code.length : 0,
+              createdAt: model.created_at,
+              modelKeys: Object.keys(model),
+            });
+
+            if (subId && statusStr.toLowerCase() === 'accepted') {
+              const recentId = (window as any).__codeSyncRecentHrSubId;
+              const recentTime = (window as any).__codeSyncRecentHrSubTime || 0;
+              const isActive = recentId === subId && (Date.now() - recentTime < 60000);
+              interceptorLog('📢 [HackerRank:xhr] Posting CODESYNC_HACKERRANK_ACCEPTED:', { subId, slug, isActive });
+              window.postMessage({
+                type: 'CODESYNC_HACKERRANK_ACCEPTED',
+                isHistorical: !isActive,
+                payload: {
+                  submissionId: subId,
+                  contest,
+                  slug,
+                  code: model.code || '',
+                  lang: model.language || '',
+                  status: statusStr,
+                  timestamp: model.created_at || model.timestamp || Math.floor(Date.now() / 1000),
+                  challengeId: model.challenge_id || null,
+                },
+              }, '*');
+            }
+          } catch (err) {
+            interceptorLog('[HackerRank:xhr] JSON parse error:', urlStr, String(err));
+          }
+        });
+      } else if (challengeMatch && methodStr === 'GET') {
+        this.addEventListener('load', function(this: any) {
+          try {
+            const json = JSON.parse(this.responseText);
+            const model = json && json.model;
+            if (model && model.slug) {
+              interceptorLog('[HackerRank:xhr] Pre-cached challenge metadata:', {
+                slug: model.slug,
+                name: model.name,
+                difficulty: model.difficulty_name,
+              });
+              window.postMessage({
+                type: 'CODESYNC_HACKERRANK_CHALLENGE_METADATA',
+                payload: {
+                  contest: decodeURIComponent(challengeMatch[1]),
+                  challenge: model,
+                },
+              }, '*');
+            }
+          } catch {
+            // Ignore non-JSON challenge responses
+          }
+        });
+      }
+    }
+
+    if (isCodeChef && (urlStr.includes('/api/ide/submit') || urlStr.includes('/api/ide/status/') || urlStr.includes('/languages/'))) {
+      this.addEventListener('load', function(this: any) {
+        try {
+          const json = JSON.parse(this.responseText);
+          handleCodeChefSubmitResult(urlStr, json, body, methodStr, 'xhr');
+        } catch {
+          // Ignore non-JSON CodeChef responses
+        }
+      });
+    }
+
+    // Codeforces loads the source for its "view source" popup through jQuery
+    if (isCodeforces && urlStr.includes('/data/submitSource')) {
+      this.addEventListener('load', function(this: any) {
+        try {
+          const source = JSON.parse(this.responseText)?.source;
+          const submissionId = new URLSearchParams(typeof body === 'string' ? body : '').get('submissionId');
+          if (source && submissionId) {
+            window.postMessage({ type: 'CODESYNC_CODEFORCES_SOURCE', payload: { submissionId, source } }, '*');
+          }
+        } catch {
+          // Ignore non-JSON Codeforces responses
+        }
+      });
+    }
+
+    if (isGraphQL || isCheck) {
       this.addEventListener('load', function(this: any) {
         try {
           const json = JSON.parse(this.responseText);
@@ -247,28 +674,6 @@ if (!(window as any).__codeSyncInjected) {
                   memory: details.memory || '',
                   timestamp: details.timestamp || Math.floor(Date.now() / 1000),
                   question: details.question || null,
-                }
-              }, '*');
-            }
-          }
-
-          if (isCodeforces && json) {
-            const verdict = json.verdict || json.status || (json.result && json.result[0] ? json.result[0].verdict : null);
-            if (verdict === 'OK' || verdict === 'Accepted') {
-              const subId = String(json.submissionId || json.id || (json.result && json.result[0] ? json.result[0].id : Date.now()));
-              const contestMatch = window.location.pathname.match(/(?:contest|problemset\/problem)\/(\d+)\/([A-Z0-9]+)/i);
-              const contestId = json.contestId || (contestMatch ? contestMatch[1] : 'CF');
-              const index = json.index || json.problem?.index || (contestMatch ? contestMatch[2] : 'A');
-              window.postMessage({
-                type: 'CODESYNC_CODEFORCES_ACCEPTED',
-                payload: {
-                  submissionId: subId,
-                  contestId,
-                  index,
-                  problemName: json.problemName || json.problem?.name || `${contestId}${index}`,
-                  lang: json.language || json.programType || '',
-                  rating: json.rating || json.problem?.rating || 1200,
-                  timestamp: Math.floor(Date.now() / 1000),
                 }
               }, '*');
             }

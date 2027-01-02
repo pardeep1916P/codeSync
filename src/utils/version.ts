@@ -5,10 +5,10 @@ export function getExtensionVersion(): string {
   if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getManifest) {
     try {
       const manifest = chrome.runtime.getManifest();
-      return manifest.version || '1.3.0';
+      return manifest.version || '2.0.0';
     } catch {
-      return '1.3.0';
+      return '2.0.0';
     }
   }
-  return '1.3.0';
+  return '2.0.0';
 }

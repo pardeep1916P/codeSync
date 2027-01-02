@@ -60,7 +60,7 @@ export class GitHubClient {
           let bodyText = '';
           try {
             bodyText = await response.text();
-          } catch (_) {
+          } catch {
             // Ignore response reading error
           }
 
@@ -109,7 +109,8 @@ export class GitHubClient {
     const maxPages = 5; // Support up to 500 repositories
 
     while (page <= maxPages) {
-      const repos = await this.request<GitHubRepo[]>(`/user/repos?per_page=${perPage}&page=${page}&sort=updated`);
+      // affiliation=owner: only repositories you own. The default also returns repos you collaborate on and org repos.
+      const repos = await this.request<GitHubRepo[]>(`/user/repos?affiliation=owner&per_page=${perPage}&page=${page}&sort=updated`);
       if (!Array.isArray(repos) || repos.length === 0) break;
       allRepos.push(...repos);
       if (repos.length < perPage) break;
@@ -126,12 +127,9 @@ export class GitHubClient {
       
       // Decode base64 content safely as UTF-8
       const cleanBase64 = response.content.replace(/\s/g, '');
-      const binaryStr = atob(cleanBase64);
-      const bytes = new Uint8Array(binaryStr.length);
-      for (let i = 0; i < binaryStr.length; i++) {
-        bytes[i] = binaryStr.charCodeAt(i);
-      }
-      const content = new TextDecoder('utf-8').decode(bytes);
+      // atob yields one character per byte; decode those bytes as UTF-8
+      const bytes = Uint8Array.from(atob(cleanBase64), (char) => char.charCodeAt(0));
+      const content = new TextDecoder().decode(bytes);
 
       return { content, sha: response.sha };
     } catch (e: unknown) {
@@ -214,7 +212,7 @@ export class GitHubClient {
         }
       `;
 
-      const data = await this.graphql<{
+      const fetchContext = (ref: string) => this.graphql<{
         repository: {
           defaultBranchRef?: {
             name: string;
@@ -229,15 +227,24 @@ export class GitHubClient {
       }>(query, {
         owner,
         name,
-        branchRef: `refs/heads/${branch}`,
-        readmeExpr: `${branch}:README.md`,
-        statsExpr: `${branch}:stats.json`,
+        branchRef: `refs/heads/${ref}`,
+        readmeExpr: `${ref}:README.md`,
+        statsExpr: `${ref}:stats.json`,
       });
+
+      let resolvedBranch = branch;
+      let data = await fetchContext(branch);
+      const defaultBranch = data?.repository?.defaultBranchRef?.name;
+      if (!data?.repository?.ref && defaultBranch && defaultBranch !== branch) {
+        // README and stats were looked up on a branch that does not exist. Treating them as
+        // missing would overwrite the real ones with empty files.
+        resolvedBranch = defaultBranch;
+        data = await fetchContext(defaultBranch);
+      }
 
       if (data?.repository) {
         const repo = data.repository;
         const targetRef = repo.ref || repo.defaultBranchRef;
-        const resolvedBranch = (repo.ref ? branch : repo.defaultBranchRef?.name) || branch;
         this.defaultBranchMap.set(repoFullName, resolvedBranch);
 
         if (targetRef?.target?.oid && targetRef.target.tree?.oid) {
@@ -266,7 +273,9 @@ export class GitHubClient {
       }
     }
 
-    const [readmeResult, statsResult] = await Promise.allSettled([
+    // A missing file resolves to null. Any other failure must abort the sync, because
+    // continuing without the current contents would overwrite them.
+    const [readme, stats] = await Promise.all([
       this.getFileContent(repoFullName, 'README.md', resolvedBranch),
       this.getFileContent(repoFullName, 'stats.json', resolvedBranch),
     ]);
@@ -292,8 +301,8 @@ export class GitHubClient {
       branch: resolvedBranch,
       latestCommitSha,
       baseTreeSha,
-      rootReadmeContent: readmeResult.status === 'fulfilled' && readmeResult.value ? readmeResult.value.content : null,
-      statsContent: statsResult.status === 'fulfilled' && statsResult.value ? statsResult.value.content : null,
+      rootReadmeContent: readme?.content ?? null,
+      statsContent: stats?.content ?? null,
     };
   }
 

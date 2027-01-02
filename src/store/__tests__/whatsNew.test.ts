@@ -10,8 +10,8 @@ describe("Post-Upgrade What's New State & Release Notes", () => {
   });
 
   describe('RELEASE_NOTES data integrity', () => {
-    it('contains comprehensive highlights for version 1.3.0', () => {
-      const notes = RELEASE_NOTES['1.3.0'];
+    it.each(['2.0.0', '1.3.0'])('contains comprehensive highlights for version %s', (version) => {
+      const notes = RELEASE_NOTES[version];
       expect(notes).toBeDefined();
       expect(notes.length).toBeGreaterThanOrEqual(3);
 

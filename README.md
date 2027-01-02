@@ -30,7 +30,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/flow-dark.svg">
-  <img src="docs/assets/readme/flow-light.svg" alt="Accepted solutions from LeetCode, Codeforces and CodeChef pass through CodeSync and become one commit with the solution, its README, the repository index and stats.json" width="100%">
+  <img src="docs/assets/readme/flow-light.svg" alt="Accepted solutions from LeetCode, Codeforces, CodeChef, HackerRank and GeeksforGeeks pass through CodeSync and become one commit with the solution, its README, the repository index and stats.json" width="100%">
 </picture>
 
 CodeSync watches for the "Accepted" verdict on the page, then queues the solution and commits it through the GitHub API. Each commit carries the time of the submission, so your contribution graph shows when you solved the problem.
@@ -74,17 +74,18 @@ Solve the same problem in a second language and both solutions sit side by side 
 | Platform | Live sync | Past submissions |
 | :--- | :---: | :---: |
 | LeetCode | Yes | Yes |
-| Codeforces | Yes | No |
+| Codeforces | Yes | Beta |
 | CodeChef | Yes | No |
-| HackerRank | Planned | Planned |
-| GeeksforGeeks | Planned | Planned |
+| HackerRank | Yes | Beta |
+| GeeksforGeeks | Yes | No |
 
-To bring in older LeetCode solutions, turn on **Historical Submissions Sync** in the options page and open them in your submissions tab. They are committed with their original dates.
+To bring in older solutions, turn on **Historical Submissions Sync** in the options page and open them in your submissions tab. They are committed with their original dates.
 
 ## Made to stay out of your way
 
 - **Instant or on your terms.** Sync on every accepted answer, or let solutions collect in a queue and push them together.
 - **Settings that follow you.** Your layout, theme and sync preferences are saved in the repository and restored when you connect another browser.
+- **Contest-safe.** Solutions to a running LeetCode, Codeforces, CodeChef or HackerRank contest wait until it has finished.
 - **Progress at a glance.** See how many problems you have solved, broken down by platform.
 
 It also comes in 40 themes:
@@ -102,7 +103,7 @@ OAuth sign-in passes through a small proxy that keeps the client secret out of t
 ```bash
 git clone https://github.com/pardeep1916P/codeSync.git
 cd codeSync
-npm install --legacy-peer-deps
+npm install
 npm run build
 ```
 

@@ -41,4 +41,9 @@ describe('htmlToMarkdown', () => {
   it('handles empty or blank string gracefully', () => {
     expect(htmlToMarkdown('')).toBe('');
   });
+
+  it('does not mistake <br> and <img> for bold and italic tags', () => {
+    expect(htmlToMarkdown('one<br>two <b>three</b>')).toBe('one\ntwo **three**');
+    expect(htmlToMarkdown('<img src="https://x.y/a.png"> see <i>fig</i>')).toBe('![image](https://x.y/a.png) see _fig_');
+  });
 });

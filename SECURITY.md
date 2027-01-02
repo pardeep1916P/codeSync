@@ -6,8 +6,8 @@ Only the latest minor release line receives security fixes.
 
 | Version | Supported |
 | :--- | :--- |
-| `1.3.x` | Supported |
-| `< 1.3.0` | Not supported |
+| `2.0.x` | Supported |
+| `< 2.0.0` | Not supported |
 
 ## Reporting a Vulnerability
 

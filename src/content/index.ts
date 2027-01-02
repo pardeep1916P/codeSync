@@ -15,11 +15,17 @@
 import { htmlToMarkdown } from '../utils/html';
 import { logToBackground, warnToBackground } from '../utils/logger';
 import { LRUCache } from '../utils/lru';
-import { CodeforcesAdapter } from '../platforms/codeforces';
-import { CodeChefAdapter } from '../platforms/codechef';
+import { CodeforcesWatcher } from './codeforces';
+import { CodeChefAdapter, parseCodeChefPageUrl } from '../platforms/codechef';
+import { HackerRankAdapter } from '../platforms/hackerrank';
+import { GeeksforGeeksAdapter } from '../platforms/geeksforgeeks';
+import { getPlatformForUrl } from '../platforms/registry';
+import { LEETCODE_CN_ORIGIN, LEETCODE_ORIGIN, leetCodeContestQuery, leetCodeServerTime } from '../platforms/contests';
+import { isOnDomain } from '../utils/host';
 
-const codeforcesAdapter = new CodeforcesAdapter();
 const codeChefAdapter = new CodeChefAdapter();
+const hackerRankAdapter = new HackerRankAdapter();
+const gfgAdapter = new GeeksforGeeksAdapter();
 
 interface QuestionMetadata {
   questionId: string;
@@ -33,6 +39,19 @@ interface QuestionMetadata {
 // ── In-Memory Question Metadata Cache (Zero-latency lookup) ────────────────
 const questionCache = new LRUCache<string, QuestionMetadata>(50);
 
+interface HackerRankChallengeMeta {
+  id?: string | number;
+  name?: string;
+  slug?: string;
+  difficulty_name?: string;
+  body_html?: string;
+  category?: string;
+  track?: { name?: string };
+}
+
+const hackerRankCache = new LRUCache<string, HackerRankChallengeMeta>(50);
+const gfgMetaCache = new LRUCache<string, { problemId: string }>(50);
+
 // ── Processed submissions tracker (Bounded to prevent memory leaks) ──────────
 const processedSubmissionIds = new LRUCache<string, boolean>(200);
 
@@ -43,7 +62,7 @@ function trackSubmissionId(id: string): void {
 function isContextInvalidated(): boolean {
   try {
     return !chrome.runtime || !chrome.runtime.id;
-  } catch (e) {
+  } catch {
     return true;
   }
 }
@@ -55,7 +74,7 @@ function extractPageCode(): string {
     if (monacoLines.length > 0) {
       return Array.from(monacoLines).map(l => l.textContent || '').join('\n');
     }
-    // 2. Ace Editor (Codeforces / older CodeChef)
+    // 2. Ace Editor (older CodeChef)
     const aceContent = document.querySelector('.ace_content');
     if (aceContent) {
       const aceLines = aceContent.querySelectorAll('.ace_line');
@@ -77,6 +96,10 @@ function extractPageCode(): string {
     // Ignore extraction errors
   }
   return '';
+}
+
+function getLeetCodeOrigin(): string {
+  return isOnDomain(window.location.hostname, 'leetcode.cn') ? LEETCODE_CN_ORIGIN : LEETCODE_ORIGIN;
 }
 
 // ── Fetch full LeetCode submission details when we only have an ID ─────────
@@ -104,12 +127,7 @@ async function fetchSubmissionDetails(submissionId: string) {
     }
   `;
 
-  const graphqlUrl =
-    typeof window !== 'undefined' && window.location?.hostname?.includes('leetcode.')
-      ? `${window.location.origin}/graphql`
-      : 'https://leetcode.com/graphql';
-
-  const response = await fetch(graphqlUrl, {
+  const response = await fetch(`${getLeetCodeOrigin()}/graphql`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -132,6 +150,44 @@ function getQuestionSlug(): string {
     return pathParts[problemsIndex + 1];
   }
   return '';
+}
+
+// ── Contest times ──────────────────────────────────────────────────────────
+interface LocalContestTimes {
+  startsAt?: number;
+  endsAt?: number;
+}
+
+/** Relative to the server's clock (all in seconds), so a wrong local clock does not release a solution early. */
+function toLocalContestTimes(start: number, end: number, serverNow: number): LocalContestTimes {
+  const toLocal = (seconds: number) => Date.now() + (seconds - serverNow) * 1000;
+  const times = { startsAt: toLocal(start), endsAt: toLocal(end) };
+  return Number.isFinite(times.startsAt) && Number.isFinite(times.endsAt) ? times : {};
+}
+
+function getLeetCodeContest(): string {
+  return window.location.pathname.match(/^\/contest\/([^/]+)\//)?.[1] || '';
+}
+
+/** An empty result leaves the end open, and the queue keeps the solution back until it is known. */
+async function fetchLeetCodeContestTimes(contest: string): Promise<LocalContestTimes> {
+  try {
+    const response = await fetch(`${getLeetCodeOrigin()}/graphql`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        query: leetCodeContestQuery(getLeetCodeOrigin()),
+        variables: { slug: contest },
+      }),
+    });
+    const data = response.ok ? (await response.json()).data : null;
+    if (!data?.contest) return {};
+    const { startTime, duration } = data.contest;
+    return toLocalContestTimes(startTime, startTime + duration, leetCodeServerTime(data.currentTimestamp, response.headers.get('date')));
+  } catch (err) {
+    warnToBackground('CodeSync:Content', 'Error fetching LeetCode contest times:', String(err));
+    return {};
+  }
 }
 
 // ── Build and send LeetCode submission to background ───────────────────────
@@ -164,6 +220,8 @@ async function handleAcceptedSubmission(data: SubmissionData, isHistoricalEvent 
   }
   trackSubmissionId(subId);
 
+  // Read before any request, because the page can change meanwhile
+  const contest = getLeetCodeContest();
   let question = data.question;
   let code = data.code;
   let lang = data.lang;
@@ -245,6 +303,13 @@ async function handleAcceptedSubmission(data: SubmissionData, isHistoricalEvent 
   const submission = {
     id: subId,
     platform: 'leetcode' as const,
+    ...(contest ? {
+      contest: {
+        code: contest,
+        ...(getLeetCodeOrigin() === LEETCODE_CN_ORIGIN ? { origin: LEETCODE_CN_ORIGIN } : {}),
+        ...await fetchLeetCodeContestTimes(contest),
+      },
+    } : {}),
     problem: {
       id: question.questionId,
       title: question.title,
@@ -271,150 +336,504 @@ async function handleAcceptedSubmission(data: SubmissionData, isHistoricalEvent 
   );
 }
 
-// ── Codeforces Submission Handler ──────────────────────────────────────────
-interface CodeforcesPayload {
-  submissionId: string;
-  contestId: string;
-  index: string;
-  problemName?: string;
-  lang?: string;
-  rating?: number | string;
-  timestamp?: number;
-}
-
-async function handleCodeforcesSubmission(data: CodeforcesPayload) {
-  if (isContextInvalidated()) return;
-  const rawSubId = data.submissionId || `${Date.now()}`;
-  const subId = `cf_${rawSubId}`;
-
-  logToBackground('CodeSync:Content', 'Handling Codeforces submission:', subId, data.contestId, data.index);
-
-  if (processedSubmissionIds.has(subId)) {
-    logToBackground('CodeSync:Content', 'Codeforces subId already processed:', subId);
-    return;
-  }
-  trackSubmissionId(subId);
-
-  const titleEl = document.querySelector('.problem-statement .header .title');
-  const domTitle = titleEl ? titleEl.textContent?.replace(/^[A-Z0-9]+\.\s*/, '').trim() : '';
-  const problemTitle = data.problemName || domTitle || `Problem ${data.contestId}${data.index}`;
-
-  const statementEl = document.querySelector('.problem-statement');
-  const description = statementEl
-    ? htmlToMarkdown(statementEl.innerHTML, window.location.origin)
-    : `# ${problemTitle}\n\n[Codeforces Problem Link](https://codeforces.com/contest/${data.contestId}/problem/${data.index})`;
-
-  const tagElements = document.querySelectorAll('.tag-box');
-  const tags = tagElements.length > 0
-    ? Array.from(tagElements).map(el => el.textContent?.trim() || '').filter(Boolean)
-    : ['Codeforces'];
-
-  const difficulty = codeforcesAdapter.normalizeDifficulty(data.rating);
-  const code = extractPageCode() || `// Codeforces Submission #${rawSubId}\n// Problem: ${problemTitle}\n// Contest: ${data.contestId}\n`;
-  const lang = data.lang || 'cpp';
-  const timestamp = (data.timestamp || Math.floor(Date.now() / 1000)) * 1000;
-
-  const submission = {
-    id: subId,
-    platform: 'codeforces' as const,
-    problem: {
-      id: `${data.contestId}${data.index}`,
-      title: problemTitle,
-      slug: `codeforces-${data.contestId}-${data.index.toLowerCase()}`,
-      difficulty,
-      description,
-      tags,
-      url: `https://codeforces.com/contest/${data.contestId}/problem/${data.index}`,
-      platform: 'codeforces' as const,
-    },
-    language: lang,
-    code,
-    timestamp,
-    status: 'ACCEPTED' as const,
-  };
-
-  logToBackground('CodeSync:Content', 'Dispatching Codeforces ENQUEUE_SUBMISSION:', submission.id, problemTitle);
-  chrome.runtime.sendMessage(
-    { action: 'ENQUEUE_SUBMISSION', payload: submission },
-    (response) => {
-      logToBackground('CodeSync:Content', 'Background responded to Codeforces submission:', response);
-    }
-  );
-}
-
 // ── CodeChef Submission Handler ────────────────────────────────────────────
 interface CodeChefPayload {
   submissionId: string;
   problemCode: string;
+  contestCode?: string;
+  code?: string;
   lang?: string;
-  timestamp?: number;
+  difficulty?: number | string;
+  timestamp?: number | string;
+}
+
+/** Courses have contest codes too, but are practice. */
+function isCodeChefPracticePage(): boolean {
+  return /^\/(practice|learn)\//i.test(window.location.pathname);
+}
+
+/** Asked from the page first, so that one failed request of the background worker holds nothing back. */
+async function fetchCodeChefContestTimes(contest: string): Promise<LocalContestTimes> {
+  try {
+    const res = await fetch(`https://www.codechef.com/api/contests/${encodeURIComponent(contest)}`, { credentials: 'include' });
+    const body = res.ok ? await res.json() : null;
+    if (/no such contest/i.test(body?.message ?? '')) return { endsAt: 0 };
+    if (!body?.time?.start || !body.time.end || !body.time.current) return {};
+    return toLocalContestTimes(body.time.start, body.time.end, body.time.current);
+  } catch (err) {
+    warnToBackground('CodeSync:Content', '[CodeChef] Error fetching contest times:', String(err));
+    return {};
+  }
 }
 
 async function handleCodeChefSubmission(data: CodeChefPayload) {
   if (isContextInvalidated()) return;
-  const rawSubId = data.submissionId || `${Date.now()}`;
-  const subId = `cc_${rawSubId}`;
+  const rawSubId = String(data.submissionId || '').trim();
+  if (!/^\d+$/.test(rawSubId)) {
+    warnToBackground('CodeSync:Content', '[CodeChef] Ignoring invalid/missing submissionId:', rawSubId);
+    return;
+  }
 
-  logToBackground('CodeSync:Content', 'Handling CodeChef submission:', subId, data.problemCode);
+  const subId = `cc_${rawSubId}`;
+  const pageParts = parseCodeChefPageUrl(window.location.href);
+  const problemCode = data.problemCode || pageParts?.problemCode || '';
+  // The interceptor reports PRACTICE when the request names no contest, but the page may show one
+  const contestCode = (!isCodeChefPracticePage()
+    && [data.contestCode, pageParts?.contestCode].find((code) => code && code.toUpperCase() !== 'PRACTICE')) || 'PRACTICE';
+  if (!problemCode) {
+    warnToBackground('CodeSync:Content', '[CodeChef] Missing problemCode for subId:', subId);
+    return;
+  }
+
+  logToBackground('CodeSync:Content', '[CodeChef] Handling submission:', {
+    subId,
+    problemCode,
+    contestCode,
+    lang: data.lang,
+    codeLength: (data.code || '').length,
+  });
 
   if (processedSubmissionIds.has(subId)) {
-    logToBackground('CodeSync:Content', 'CodeChef subId already processed:', subId);
+    logToBackground('CodeSync:Content', '[CodeChef] SubId already processed:', subId);
     return;
   }
   trackSubmissionId(subId);
 
-  const headingEl = document.querySelector('h1, .problem-code, .problem-title');
-  const domTitle = headingEl ? headingEl.textContent?.trim() : '';
-  const problemTitle = domTitle || data.problemCode;
+  const code = (data.code && data.code.trim()) ? data.code : extractPageCode();
+  if (!code.trim()) {
+    warnToBackground('CodeSync:Content', '[CodeChef] Source code unavailable — releasing dedup lock:', subId);
+    processedSubmissionIds.delete(subId);
+    return;
+  }
 
-  const statementEl = document.querySelector('.problem-statement, #problem-statement, .problem-description');
+  const timestampMs = toTimestampMs(data.timestamp);
+  const isOlderThan5Min = Boolean(data.timestamp) && (Date.now() - timestampMs > 300_000);
+  if (isOlderThan5Min) {
+    try {
+      if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+        const settingsData = await chrome.storage.local.get('settings');
+        const syncHistoricalOnView = settingsData.settings?.syncHistoricalOnView ?? false;
+        if (!syncHistoricalOnView) {
+          logToBackground('CodeSync:Content', '[CodeChef] Skipping historical submission (syncHistoricalOnView is false):', subId);
+          processedSubmissionIds.delete(subId);
+          return;
+        }
+      }
+    } catch {
+      processedSubmissionIds.delete(subId);
+      return;
+    }
+  }
+
+  const headingEl = document.querySelector('h1, [class*="problem-name"], [class*="ProblemTitle"], .problem-title, .problem-code');
+  const domTitle = headingEl?.textContent?.trim() || '';
+  const problemTitle = domTitle || problemCode;
+
+  const statementEl = document.querySelector('#problem-statement, .problem-statement, [class*="problem-statement"], .problem-description');
+  const problemUrl = window.location.href.split('?')[0] || `https://www.codechef.com/problems/${problemCode}`;
   const description = statementEl
     ? htmlToMarkdown(statementEl.innerHTML, window.location.origin)
-    : `# ${problemTitle}\n\n[CodeChef Problem Link](https://www.codechef.com/problems/${data.problemCode})`;
+    : `# ${problemTitle}\n\n[CodeChef Problem Link](${problemUrl})`;
 
-  const difficulty = codeChefAdapter.normalizeDifficulty();
-  const code = extractPageCode() || `// CodeChef Submission #${rawSubId}\n// Problem: ${problemTitle}\n`;
-  const lang = data.lang || 'cpp';
-  const timestamp = (data.timestamp || Math.floor(Date.now() / 1000)) * 1000;
+  // Extract real difficulty rating/label from CodeChef DOM when interceptor didn't supply it
+  const diffEl = document.querySelector('[class*="difficulty"], [class*="Difficulty"], span[title*="rating" i]');
+  const rawDifficulty = data.difficulty ?? (diffEl?.textContent?.trim() || undefined);
+  const difficulty = codeChefAdapter.normalizeDifficulty(rawDifficulty);
+  const language = codeChefAdapter.normalizeLanguage(data.lang || '');
 
   const submission = {
     id: subId,
     platform: 'codechef' as const,
+    ...(contestCode !== 'PRACTICE' ? { contest: { code: contestCode, ...await fetchCodeChefContestTimes(contestCode) } } : {}),
     problem: {
-      id: data.problemCode,
+      id: problemCode,
       title: problemTitle,
-      slug: `codechef-${data.problemCode.toLowerCase()}`,
+      slug: `codechef-${problemCode.toLowerCase()}`,
       difficulty,
       description,
       tags: ['CodeChef'],
-      url: `https://www.codechef.com/problems/${data.problemCode}`,
+      url: problemUrl,
       platform: 'codechef' as const,
     },
-    language: lang,
+    language,
     code,
-    timestamp,
+    timestamp: timestampMs,
     status: 'ACCEPTED' as const,
   };
 
-  logToBackground('CodeSync:Content', 'Dispatching CodeChef ENQUEUE_SUBMISSION:', submission.id, problemTitle);
+  logToBackground('CodeSync:Content', '[CodeChef] Dispatching ENQUEUE_SUBMISSION:', {
+    id: submission.id,
+    title: submission.problem.title,
+    difficulty: submission.problem.difficulty,
+    language: submission.language,
+    codeLength: submission.code.length,
+  });
+
   chrome.runtime.sendMessage(
     { action: 'ENQUEUE_SUBMISSION', payload: submission },
     (response) => {
-      logToBackground('CodeSync:Content', 'Background responded to CodeChef submission:', response);
+      logToBackground('CodeSync:Content', '[CodeChef] Background responded to ENQUEUE_SUBMISSION:', response);
+    }
+  );
+}
+
+// ── HackerRank API helpers & Submission Handler ────────────────────────────
+interface HackerRankPayload {
+  submissionId: string;
+  contest: string;
+  slug: string;
+  code?: string;
+  lang?: string;
+  status?: string;
+  timestamp?: number | string;
+  challengeId?: string | number | null;
+}
+
+function toTimestampMs(raw?: number | string): number {
+  if (typeof raw === 'number' && raw > 0) {
+    return raw > 1e11 ? raw : raw * 1000;
+  }
+  if (typeof raw === 'string' && raw.trim()) {
+    const numeric = Number(raw);
+    if (!Number.isNaN(numeric) && numeric > 0) {
+      return numeric > 1e11 ? numeric : numeric * 1000;
+    }
+    const parsed = Date.parse(raw);
+    if (!Number.isNaN(parsed)) return parsed;
+  }
+  return Date.now();
+}
+
+async function fetchHackerRankSubmission(contest: string, slug: string, submissionId: string) {
+  const url = `https://www.hackerrank.com/rest/contests/${encodeURIComponent(contest)}/challenges/${encodeURIComponent(slug)}/submissions/${encodeURIComponent(submissionId)}`;
+  try {
+    const res = await fetch(url, { credentials: 'include' });
+    if (!res.ok) {
+      warnToBackground('CodeSync:Content', '[HackerRank] Failed to fetch submission details:', res.status, url);
+      return null;
+    }
+    const json = await res.json();
+    return json?.model || null;
+  } catch (err) {
+    warnToBackground('CodeSync:Content', '[HackerRank] Error fetching submission details:', String(err));
+    return null;
+  }
+}
+
+async function fetchHackerRankChallenge(contest: string, slug: string): Promise<HackerRankChallengeMeta | null> {
+  const cacheKey = `${contest}:${slug}`;
+  const cached = hackerRankCache.get(cacheKey);
+  if (cached && cached.name) return cached;
+
+  const url = `https://www.hackerrank.com/rest/contests/${encodeURIComponent(contest)}/challenges/${encodeURIComponent(slug)}`;
+  try {
+    const res = await fetch(url, { credentials: 'include' });
+    if (!res.ok) {
+      warnToBackground('CodeSync:Content', '[HackerRank] Failed to fetch challenge metadata:', res.status, url);
+      return null;
+    }
+    const json = await res.json();
+    const model = json?.model as HackerRankChallengeMeta | undefined;
+    if (model) {
+      hackerRankCache.set(cacheKey, model);
+      return model;
+    }
+    return null;
+  } catch (err) {
+    warnToBackground('CodeSync:Content', '[HackerRank] Error fetching challenge metadata:', String(err));
+    return null;
+  }
+}
+
+/** Asked from the page, because HackerRank may refuse requests from the background worker. */
+async function fetchHackerRankContestTimes(contest: string): Promise<LocalContestTimes> {
+  try {
+    const res = await fetch(`https://www.hackerrank.com/rest/contests/${encodeURIComponent(contest)}`, { credentials: 'include' });
+    if (res.status === 404) return { endsAt: 0 };
+    const model = res.ok ? (await res.json())?.model : null;
+    if (!model) return {};
+    if (model.ended === true || model.epoch_endtime === 0) return { endsAt: 0 };
+    return toLocalContestTimes(model.epoch_starttime, model.epoch_endtime, model.current_server_time);
+  } catch (err) {
+    warnToBackground('CodeSync:Content', '[HackerRank] Error fetching contest times:', String(err));
+    return {};
+  }
+}
+
+async function handleHackerRankSubmission(data: HackerRankPayload, isHistoricalEvent = false) {
+  if (isContextInvalidated()) return;
+  const rawSubId = String(data.submissionId || '').trim();
+  if (!rawSubId) {
+    warnToBackground('CodeSync:Content', '[HackerRank] Missing submissionId — skipping');
+    return;
+  }
+
+  const subId = `hr_${rawSubId}`;
+  const contest = data.contest || 'master';
+  const slug = data.slug;
+  if (!slug) {
+    warnToBackground('CodeSync:Content', '[HackerRank] Missing challenge slug for subId:', subId);
+    return;
+  }
+
+  logToBackground('CodeSync:Content', '[HackerRank] Handling submission:', { subId, contest, slug, isHistoricalEvent });
+
+  if (processedSubmissionIds.has(subId)) {
+    logToBackground('CodeSync:Content', '[HackerRank] SubId already processed:', subId);
+    return;
+  }
+  trackSubmissionId(subId);
+
+  let code = data.code || '';
+  let rawLang = data.lang || '';
+  let statusStr = data.status || '';
+  let rawTimestamp: number | string | undefined = data.timestamp;
+  let challengeId: string | number | null | undefined = data.challengeId;
+
+  if (!code || !rawLang || !statusStr) {
+    logToBackground('CodeSync:Content', '[HackerRank] Details incomplete — fetching submission REST API:', subId);
+    const model = await fetchHackerRankSubmission(contest, slug, rawSubId);
+    if (!model) {
+      processedSubmissionIds.delete(subId);
+      return;
+    }
+    code = model.code || code;
+    rawLang = model.language || rawLang;
+    statusStr = model.status || statusStr;
+    rawTimestamp = model.created_at || model.timestamp || rawTimestamp;
+    challengeId = model.challenge_id || challengeId;
+  }
+
+  if (String(statusStr).toLowerCase() !== 'accepted') {
+    logToBackground('CodeSync:Content', '[HackerRank] Ignoring non-accepted status:', statusStr, subId);
+    processedSubmissionIds.delete(subId);
+    return;
+  }
+
+  if (!code.trim()) {
+    warnToBackground('CodeSync:Content', '[HackerRank] Submission code is empty — releasing dedup lock:', subId);
+    processedSubmissionIds.delete(subId);
+    return;
+  }
+
+  const timestampMs = toTimestampMs(rawTimestamp);
+  const isOlderThan5Min = Date.now() - timestampMs > 300_000;
+  if (isOlderThan5Min) {
+    try {
+      if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+        const settingsData = await chrome.storage.local.get('settings');
+        const syncHistoricalOnView = settingsData.settings?.syncHistoricalOnView ?? false;
+        logToBackground('CodeSync:Content', '[HackerRank] Historical check:', { isOlderThan5Min, syncHistoricalOnView });
+        if (!syncHistoricalOnView) {
+          logToBackground('CodeSync:Content', '[HackerRank] Skipping historical submission because syncHistoricalOnView is false:', subId);
+          processedSubmissionIds.delete(subId);
+          return;
+        }
+      }
+    } catch {
+      processedSubmissionIds.delete(subId);
+      return;
+    }
+  }
+
+  const challenge = await fetchHackerRankChallenge(contest, slug);
+  const domTitle = document.querySelector('h1.ui-icon-label, h2.hr_tour-challenge-name, h1')?.textContent?.trim() || '';
+  const problemTitle = challenge?.name || domTitle || slug.replace(/-/g, ' ');
+  const challengeUrl = contest && contest !== 'master'
+    ? `https://www.hackerrank.com/contests/${contest}/challenges/${slug}/problem`
+    : `https://www.hackerrank.com/challenges/${slug}/problem`;
+
+  const description = challenge?.body_html
+    ? htmlToMarkdown(challenge.body_html)
+    : `# ${problemTitle}\n\n[HackerRank Problem Link](${challengeUrl})`;
+
+  const tags: string[] = [];
+  if (challenge?.track?.name) tags.push(challenge.track.name);
+  if (challenge?.category) tags.push(challenge.category);
+  if (tags.length === 0) tags.push('HackerRank');
+
+  const difficulty = hackerRankAdapter.normalizeDifficulty(challenge?.difficulty_name);
+  const language = hackerRankAdapter.normalizeLanguage(rawLang);
+
+  const submission = {
+    id: subId,
+    platform: 'hackerrank' as const,
+    ...(contest !== 'master' ? { contest: { code: contest, ...await fetchHackerRankContestTimes(contest) } } : {}),
+    problem: {
+      id: String(challenge?.id || challengeId || slug),
+      title: problemTitle,
+      slug: `hackerrank-${slug.toLowerCase()}`,
+      difficulty,
+      description,
+      tags,
+      url: challengeUrl,
+      platform: 'hackerrank' as const,
+    },
+    language,
+    code,
+    timestamp: timestampMs,
+    status: 'ACCEPTED' as const,
+  };
+
+  logToBackground('CodeSync:Content', '[HackerRank] Dispatching ENQUEUE_SUBMISSION:', {
+    id: submission.id,
+    title: submission.problem.title,
+    difficulty: submission.problem.difficulty,
+    language: submission.language,
+    codeLength: submission.code.length,
+    isHistorical: isOlderThan5Min,
+  });
+
+  chrome.runtime.sendMessage(
+    { action: 'ENQUEUE_SUBMISSION', payload: submission },
+    (response) => {
+      logToBackground('CodeSync:Content', '[HackerRank] Background responded to ENQUEUE_SUBMISSION:', response);
+    }
+  );
+}
+
+// ── GeeksforGeeks Submission Handler ───────────────────────────────────────
+interface GfgPayload {
+  submissionId: string;
+  slug: string;
+  code?: string;
+  lang?: string;
+  timestamp?: number;
+}
+
+function extractGfgDomMetadata(slug: string) {
+  const titleEl = document.querySelector('[class*="problems_header_content__title"] h3, [class*="problems_header_content__title"], h3');
+  const rawTitle = titleEl?.textContent?.trim() || '';
+  const title = (rawTitle && !/problem solved successfully/i.test(rawTitle))
+    ? rawTitle
+    : slug.replace(/-\d+$/, '').replace(/\d+$/, '').replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()).trim() || slug;
+
+  const difficultyEl = document.querySelector('[class*="problems_header_description"] strong, [class*="problems_difficulty"], span[class*="difficulty"]');
+  const rawDiff = difficultyEl?.textContent?.trim() || '';
+
+  const contentEl = document.querySelector('[class*="problems_problem_content"]');
+  const problemUrl = `https://www.geeksforgeeks.org/problems/${slug}/1`;
+  const description = contentEl
+    ? htmlToMarkdown(contentEl.innerHTML)
+    : `# ${title}\n\n[GeeksforGeeks Problem Link](${problemUrl})`;
+
+  const tagEls = document.querySelectorAll('[class*="problems_tag_container"] a, [class*="problems_accordion_tags"] a');
+  const tags = tagEls.length > 0
+    ? Array.from(new Set(Array.from(tagEls).map(el => el.textContent?.trim() || '').filter(Boolean)))
+    : ['GeeksforGeeks'];
+
+  return {
+    title,
+    difficulty: gfgAdapter.normalizeDifficulty(rawDiff),
+    description,
+    tags,
+    url: problemUrl,
+  };
+}
+
+async function handleGfgSubmission(data: GfgPayload) {
+  if (isContextInvalidated()) return;
+  const rawSubId = String(data.submissionId || '').trim();
+  if (!rawSubId) {
+    warnToBackground('CodeSync:Content', '[GFG] Missing submissionId — skipping');
+    return;
+  }
+
+  const subId = `gfg_${rawSubId}`;
+  const slug = data.slug || (window.location.pathname.match(/\/problems\/([^/?#]+)/i)?.[1] || '');
+  if (!slug) {
+    warnToBackground('CodeSync:Content', '[GFG] Missing problem slug for subId:', subId);
+    return;
+  }
+
+  logToBackground('CodeSync:Content', '[GFG] Handling submission:', { subId, slug, lang: data.lang, codeLength: (data.code || '').length });
+
+  if (processedSubmissionIds.has(subId)) {
+    logToBackground('CodeSync:Content', '[GFG] SubId already processed:', subId);
+    return;
+  }
+  trackSubmissionId(subId);
+
+  const code = (data.code && data.code.trim()) ? data.code : extractPageCode();
+  if (!code.trim()) {
+    warnToBackground('CodeSync:Content', '[GFG] Submission code is empty — releasing dedup lock:', subId);
+    processedSubmissionIds.delete(subId);
+    return;
+  }
+
+  const timestampMs = toTimestampMs(data.timestamp);
+  const meta = extractGfgDomMetadata(slug);
+  const cachedId = gfgMetaCache.get(slug)?.problemId;
+  const language = gfgAdapter.normalizeLanguage(data.lang || '');
+
+  const submission = {
+    id: subId,
+    platform: 'geeksforgeeks' as const,
+    problem: {
+      id: cachedId || slug,
+      title: meta.title,
+      slug: `geeksforgeeks-${slug.toLowerCase()}`,
+      difficulty: meta.difficulty,
+      description: meta.description,
+      tags: meta.tags,
+      url: meta.url,
+      platform: 'geeksforgeeks' as const,
+    },
+    language,
+    code,
+    timestamp: timestampMs,
+    status: 'ACCEPTED' as const,
+  };
+
+  logToBackground('CodeSync:Content', '[GFG] Dispatching ENQUEUE_SUBMISSION:', {
+    id: submission.id,
+    title: submission.problem.title,
+    difficulty: submission.problem.difficulty,
+    language: submission.language,
+    codeLength: submission.code.length,
+  });
+
+  chrome.runtime.sendMessage(
+    { action: 'ENQUEUE_SUBMISSION', payload: submission },
+    (response) => {
+      logToBackground('CodeSync:Content', '[GFG] Background responded to ENQUEUE_SUBMISSION:', response);
     }
   );
 }
 
 // ── Main entry point ───────────────────────────────────────────────────────
 function initContentScript() {
-  logToBackground('CodeSync:Content', '🚀 Content script initialized on URL:', window.location.href);
+  const matchedPlatform = getPlatformForUrl(window.location.href);
+  logToBackground('CodeSync:Content', '🚀 Content script initialized', {
+    url: window.location.href,
+    hostname: window.location.hostname,
+    matchedPlatform: matchedPlatform ? `${matchedPlatform.name} (${matchedPlatform.id})` : 'none',
+    readyState: document.readyState,
+  });
+
+  if (matchedPlatform?.id === 'hackerrank') {
+    logToBackground(
+      'CodeSync:Content',
+      '[HackerRank] Adapter active — listening for /rest/contests/.../challenges/.../submissions XHR/fetch responses.'
+    );
+  } else if (matchedPlatform?.id === 'geeksforgeeks') {
+    logToBackground(
+      'CodeSync:Content',
+      '[GFG] Adapter active — listening for /api/latest/problems/.../submit/compile & submit/result responses.'
+    );
+  }
+
+  const codeforcesWatcher = matchedPlatform?.id === 'codeforces'
+    ? new CodeforcesWatcher(isContextInvalidated)
+    : null;
+  codeforcesWatcher?.start();
 
   // Clean up legacy persistent processed IDs so historical sync is never blocked
   try {
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
       chrome.storage.local.remove('leetcode_processed_ids').catch(() => {});
     }
-  } catch (e) {
+  } catch {
     // Ignore legacy storage cleanup errors
   }
 
@@ -433,10 +852,17 @@ function initContentScript() {
           action: 'LOG',
           payload: event.data.payload
         }).catch(() => {});
-      } catch (e) {
+      } catch {
         // Ignore transient messaging errors
       }
       return;
+    }
+
+    if (typeof event.data?.type === 'string' && event.data.type.startsWith('CODESYNC_')) {
+      logToBackground('CodeSync:Content', '📩 Received window message:', event.data.type, {
+        isHistorical: !!event.data?.isHistorical,
+        payloadKeys: event.data?.payload && typeof event.data.payload === 'object' ? Object.keys(event.data.payload) : [],
+      });
     }
 
     // Handle pre-cached question metadata
@@ -482,12 +908,36 @@ function initContentScript() {
       }
     }
 
-    if (event.data?.type === 'CODESYNC_CODEFORCES_ACCEPTED' && event.data.payload) {
-      await handleCodeforcesSubmission(event.data.payload);
+    if (event.data?.type === 'CODESYNC_CODEFORCES_SOURCE' && event.data.payload) {
+      codeforcesWatcher?.handleViewedSource(
+        String(event.data.payload.submissionId || ''),
+        String(event.data.payload.source || '')
+      );
     }
 
     if (event.data?.type === 'CODESYNC_CODECHEF_ACCEPTED' && event.data.payload) {
       await handleCodeChefSubmission(event.data.payload);
+    }
+
+    if (event.data?.type === 'CODESYNC_HACKERRANK_CHALLENGE_METADATA' && event.data.payload?.challenge) {
+      const { contest, challenge } = event.data.payload;
+      if (challenge.slug) {
+        hackerRankCache.set(`${contest || 'master'}:${challenge.slug}`, challenge);
+      }
+      return;
+    }
+
+    if (event.data?.type === 'CODESYNC_HACKERRANK_ACCEPTED' && event.data.payload) {
+      await handleHackerRankSubmission(event.data.payload, isHistorical);
+    }
+
+    if (event.data?.type === 'CODESYNC_GFG_METADATA' && event.data.payload?.slug) {
+      gfgMetaCache.set(event.data.payload.slug, { problemId: String(event.data.payload.problemId || '') });
+      return;
+    }
+
+    if (event.data?.type === 'CODESYNC_GFG_ACCEPTED' && event.data.payload) {
+      await handleGfgSubmission(event.data.payload);
     }
   };
 
@@ -506,7 +956,7 @@ function initContentScript() {
       const hostname = window.location.hostname;
 
       // LeetCode DOM check
-      if (hostname.includes('leetcode.')) {
+      if (isOnDomain(hostname, 'leetcode.com', 'leetcode.cn')) {
         const successSelectors = [
           '[data-e2e-locator="submission-result"]',
           '.text-green-s',
@@ -542,28 +992,9 @@ function initContentScript() {
         }
       }
 
-      // Codeforces DOM check fallback
-      if (hostname.includes('codeforces.')) {
-        const cfAccepted = document.querySelector('.verdict-accepted, span.verdict-accepted, .verdict-successful');
-        if (cfAccepted) {
-          const contestMatch = window.location.pathname.match(/(?:contest|problemset\/problem)\/(\d+)\/([A-Z0-9]+)/i);
-          if (contestMatch) {
-            const subLink = document.querySelector('a[href*="/submission/"]') as HTMLAnchorElement | null;
-            const subLinkMatch = subLink?.getAttribute('href')?.match(/\/submission\/(\d+)/);
-            const fallbackId = cfAccepted.getAttribute('data-submission-id')
-              || cfAccepted.closest('[data-submission-id]')?.getAttribute('data-submission-id')
-              || (subLinkMatch ? subLinkMatch[1] : null)
-              || `dom_${contestMatch[1]}_${contestMatch[2].toLowerCase()}`;
-            await handleCodeforcesSubmission({
-              submissionId: fallbackId,
-              contestId: contestMatch[1],
-              index: contestMatch[2],
-            });
-          }
-        }
-      }
+      // HackerRank DOM diagnostic note removed (network interception handles HackerRank accurately without Monaco scraping)
     } catch (e) {
-      // Silently ignore fallback errors
+      warnToBackground('CodeSync:Content', 'Fallback DOM poll error:', String(e));
     }
   }, 5000);
 }

@@ -1,6 +1,8 @@
 import React from 'react';
-import { Theme } from '../../styles/themes';
-import { RELEASE_NOTES } from './releaseNotes';
+import { Theme, tint } from '../../styles/themes';
+import { Modal } from '../../components/Modal';
+import { CloseIcon } from '../../components/Icons';
+import { DEFAULT_NOTES, RELEASE_NOTES } from './releaseNotes';
 
 export interface WhatsNewModalProps {
   isOpen: boolean;
@@ -17,23 +19,13 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
 }) => {
   if (!isOpen) return null;
 
-  const highlights = RELEASE_NOTES[version] || RELEASE_NOTES['1.2.2'];
+  const highlights = RELEASE_NOTES[version] || DEFAULT_NOTES;
 
   return (
-    <div 
-      className="fixed inset-0 flex items-center justify-center z-50 p-4 animate-fade-in backdrop-blur-sm"
-      style={{ backgroundColor: 'rgba(0, 0, 0, 0.8)' }}
-    >
-      <div 
-        className="w-full max-w-[325px] border rounded-2xl p-5 flex flex-col gap-4 shadow-2xl animate-scale-up"
-        style={{ 
-          backgroundColor: activeTheme.bg === '#000000' ? '#09090b' : activeTheme.bg, 
-          borderColor: activeTheme.border 
-        }}
-      >
+    <Modal onClose={onClose} labelledBy="whats-new-title" activeTheme={activeTheme}>
         {/* Header */}
         <div className="flex items-center justify-between border-b pb-3" style={{ borderColor: activeTheme.border }}>
-          <div className="flex items-center gap-2">
+          <h2 id="whats-new-title" className="flex items-center gap-2">
             <span 
               className="text-[10px] font-black uppercase px-2 py-0.5 rounded tracking-widest shadow-sm"
               style={{ backgroundColor: activeTheme.accent, color: activeTheme.bg }}
@@ -46,17 +38,16 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
             >
               v{version}
             </span>
-          </div>
+          </h2>
 
           <button 
+            type="button"
             onClick={onClose}
-            className="p-1 rounded-lg opacity-60 hover:opacity-100 transition-opacity"
+            className="p-1 rounded-lg hover-tint"
             style={{ color: activeTheme.text }}
             aria-label="Close release notes"
           >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
-            </svg>
+            <CloseIcon />
           </button>
         </div>
 
@@ -67,7 +58,7 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
               key={idx} 
               className="p-2.5 rounded-xl border flex flex-col gap-1 transition-all"
               style={{ 
-                backgroundColor: 'rgba(255, 255, 255, 0.02)',
+                backgroundColor: tint(3),
                 borderColor: activeTheme.border 
               }}
             >
@@ -75,21 +66,21 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
                 <span 
                   className="text-[8px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded"
                   style={{ 
-                    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+                    backgroundColor: tint(8),
                     color: activeTheme.accent 
                   }}
                 >
                   {item.tag}
                 </span>
                 <span 
-                  className="text-[11px] font-bold truncate"
+                  className="text-[11px] font-bold"
                   style={{ color: activeTheme.textHighlight }}
                 >
                   {item.title}
                 </span>
               </div>
               <p 
-                className="text-[10px] leading-relaxed opacity-75 pl-0.5"
+                className="text-[10px] leading-relaxed pl-0.5"
                 style={{ color: activeTheme.text }}
               >
                 {item.description}
@@ -100,6 +91,8 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
 
         {/* Action Button */}
         <button
+          type="button"
+          data-autofocus
           onClick={onClose}
           className="w-full py-2.5 text-xs font-black tracking-wider uppercase rounded-xl shadow-lg transition-transform active:scale-95 hover:opacity-90 mt-1"
           style={{ 
@@ -109,7 +102,6 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
         >
           GOT IT!
         </button>
-      </div>
-    </div>
+    </Modal>
   );
 };

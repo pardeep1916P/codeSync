@@ -4,7 +4,33 @@ export interface ReleaseHighlight {
   description: string;
 }
 
+/** Shown when a release ships without its own notes. */
+export const DEFAULT_NOTES: ReleaseHighlight[] = [
+  {
+    tag: 'RELEASE',
+    title: 'Fixes and Improvements',
+    description: 'CodeSync was updated. See the GitHub releases page for the full list of changes.',
+  },
+];
+
 export const RELEASE_NOTES: Record<string, ReleaseHighlight[]> = {
+  '2.0.0': [
+    {
+      tag: 'PLATFORMS',
+      title: 'Five Platforms',
+      description: 'Accepted solutions now sync from LeetCode, Codeforces, CodeChef, HackerRank and GeeksforGeeks.',
+    },
+    {
+      tag: 'CONTESTS',
+      title: 'Contest-Safe Sync',
+      description: 'Solutions to a running LeetCode, Codeforces, CodeChef or HackerRank contest sync once it has finished.',
+    },
+    {
+      tag: 'DASHBOARD',
+      title: 'Clearer Popup and Settings',
+      description: 'The sync button appears only when it is needed, and the repository list shows only repositories you own.',
+    },
+  ],
   '1.3.0': [
     {
       tag: 'PLATFORMS',
